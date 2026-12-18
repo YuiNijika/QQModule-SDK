@@ -1,0 +1,64 @@
+# QQ Module SDK
+
+面向 QQ / TIM Xposed 模块的 Kotlin SDK。把各模块重复实现的宿主适配与通用能力收拢为一套稳定契约：
+
+```
+模块 → 调用 SDK → QQ 最终实现
+```
+
+当前处于框架抽象阶段：`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test` 已落地（纯 JVM，44 个单测通过）；宿主适配与 Hook 引擎实现尚未开始。
+
+## 身份
+
+| 项 | 值 |
+|---|---|
+| 项目名 | `qq-module-sdk` |
+| SDK 包名 | `com.yuinijika.qq-module-sdk` |
+| JVM 包根 | `com.yuinijika.qqmodulesdk`（JVM 包名不允许 `-`，统一去掉连字符） |
+| 语言 / 平台 | Kotlin / Android |
+| 许可证 | [MIT](./LICENSE) |
+
+## 文档
+
+文档只在线上维护，与 XBase 相同：**QQ模块开发文档** 分区 <https://blog.miomoe.cn/docs/qq-module/index>。
+
+| 页面 | 内容 |
+|---|---|
+| [综述](https://blog.miomoe.cn/docs/qq-module/index) | 定位、目标链路、SDK 身份、文档导航 |
+| [架构设计](https://blog.miomoe.cn/docs/qq-module/architecture) | 分层、依赖规则、Gradle 模块划分、调用链路 |
+| [接口范围](https://blog.miomoe.cn/docs/qq-module/interfaces) | 启动、钩子、查找、宿主服务、协议、配置、事件、诊断 |
+| [兼容策略](https://blog.miomoe.cn/docs/qq-module/compatibility) | SDK 版本、宿主版本与热更、引擎兼容、多模块并存 |
+| [测试验证](https://blog.miomoe.cn/docs/qq-module/testing) | 测试金字塔、验收口径、设备矩阵 |
+
+## 工程结构
+
+目录结构与当前进度（未列出的模块为规划项，后续按里程碑补齐）：
+
+| 路径 | 内容 |
+|---|---|
+| `sdk/api` | 公开契约：服务接口、模型、事件、错误码、注解 |
+| `sdk/core` | 纯 JVM 实现：注册表、启动计划、钩子生命周期、符号解析、条件求值 |
+| `sdk/hook`、`sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/hook-zygisk` | Hook 契约与引擎实现 |
+| `sdk/runtime` | Android 适配：ClassLoader 捕获、四阶段启动、Activity 代理、资源注入 |
+| `sdk/store`、`sdk/event`、`sdk/dexkit` | 配置存储、事件总线、DexKit 封装与缓存 |
+| `sdk/qq`、`sdk/qq-protocol`、`sdk/qq-ui` | QQ / TIM 宿主适配、协议栈、宿主 UI 接入 |
+| `sdk/feature`、`sdk/annotations`、`sdk/processor` | 可选 Feature 模型、注解与 KSP 注册表生成 |
+| `sdk/stubs`、`sdk/test` | QQ 类签名桩（`compileOnly`）、测试夹具与契约测试套件 |
+| `samples/` | 示例模块与迁移适配示例 |
+
+完整的依赖规则与模块边界见线上 [架构设计](https://blog.miomoe.cn/docs/qq-module/architecture)。本地构建与测试：`./gradlew test`。
+
+## 参考项目与致谢
+
+本 SDK 的架构、接口形态与调用链路设计参考了以下四个开源 QQ 模块，在此致谢：
+
+[QFun](https://github.com/oneQAQone/QFun)
+[TCQT](https://github.com/callng/TCQT)
+[QAuxiliary](https://github.com/cinit/QAuxiliary)
+[XAutoDaily](https://github.com/LuckyPray/XAutoDaily)
+
+本 SDK 采用 MIT 许可证。
+
+## 许可证
+
+[MIT](./LICENSE) © 2026 YuiNijika
