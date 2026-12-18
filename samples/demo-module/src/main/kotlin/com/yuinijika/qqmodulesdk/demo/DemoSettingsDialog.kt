@@ -27,6 +27,22 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import android.os.Handler
+import android.os.Looper
+import com.yuinijika.qqmodulesdk.api.qq.ChatType
+import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.Message
+import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import com.yuinijika.qqmodulesdk.api.qq.MessageReceivedEvent
+import com.yuinijika.qqmodulesdk.dexkit.DexCacheKey
+import com.yuinijika.qqmodulesdk.dexkit.DexKitSession
+import com.yuinijika.qqmodulesdk.event.subscribe
+import com.yuinijika.qqmodulesdk.protocol.OidbCodec
+import com.yuinijika.qqmodulesdk.protocol.OidbPacket
+import com.yuinijika.qqmodulesdk.protocol.WupCodec
+import com.yuinijika.qqmodulesdk.store.ConfigBackup
+import com.yuinijika.qqmodulesdk.store.InMemoryConfigStore
 import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.feature.Feature
 import com.yuinijika.qqmodulesdk.feature.OptionDescriptor
@@ -240,6 +256,169 @@ internal object DemoSettingsDialog {
         })
         serviceCard.addView(buttonRow)
         page.addView(serviceCard)
+
+        // SDK self checks
+        page.addView(sectionTitle(activity, "SDK 自检", palette, ::dp))
+        fun actionRow(target: LinearLayout, vararg buttons: Button) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(12), dp(8), dp(12), dp(4))
+            }
+            buttons.forEachIndexed { index, button ->
+                row.addView(button.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) marginStart = dp(6)
+                    }
+                })
+            }
+            target.addView(row)
+        }
+        fun statusView(initial: String): TextView = makeText(activity, initial, 13f, palette.secondaryText).apply {
+            setPadding(dp(16), dp(4), dp(16), dp(12))
+        }
+
+        val protocolCard = card(activity, palette, ::dp)
+        val protocolStatus = statusView("WUP / OIDB 编解码往返")
+        actionRow(
+            protocolCard,
+            pillButton(activity, "协议往返测试", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val payload = byteArrayOf(1, 2, 3, 4)
+                    val wupOk = WupCodec.decode(WupCodec.encode(payload)).getOrNull()?.contentEquals(payload) == true
+                    val packet = OidbPacket(command = 0xEB7, serviceType = 1, body = payload, clientVersion = "sdk-demo")
+                    val oidbOk = OidbCodec.decode(OidbCodec.encode(packet)).getOrNull() == packet
+                    protocolStatus.text = "WUP ${if (wupOk) "通过" else "失败"} · OIDB ${if (oidbOk) "通过" else "失败"}"
+                    protocolStatus.setTextColor(if (wupOk && oidbOk) palette.secondaryText else 0xFFD70015.toInt())
+                }
+            },
+        )
+        protocolCard.addView(protocolStatus)
+        page.addView(protocolCard)
+
+        val backupCard = card(activity, palette, ::dp)
+        val backupStatus = statusView("配置备份导出 / 恢复校验")
+        actionRow(
+            backupCard,
+            pillButton(activity, "导出预览", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val currentStore = runtime.store
+                    backupStatus.text = if (currentStore == null) {
+                        "ConfigStore 未初始化"
+                    } else {
+                        val text = ConfigBackup.export(currentStore)
+                        "已导出 ${text.length} 字符\n" + text.lineSequence().take(4).joinToString("\n")
+                    }
+                }
+            },
+            pillButton(activity, "恢复校验", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val currentStore = runtime.store
+                    if (currentStore == null) {
+                        backupStatus.text = "ConfigStore 未初始化"
+                    } else {
+                        val exported = ConfigBackup.export(currentStore)
+                        val scratch = InMemoryConfigStore()
+                        val restored = ConfigBackup.restore(scratch, exported)
+                        backupStatus.text = if (restored.isSuccess && scratch.snapshot() == currentStore.snapshot()) {
+                            "校验通过：${restored.getOrNull()} 项，快照一致"
+                        } else {
+                            "校验失败：${restored.errorOrNull()?.message}"
+                        }
+                    }
+                }
+            },
+        )
+        backupCard.addView(backupStatus)
+        page.addView(backupCard)
+
+        val eventCard = card(activity, palette, ::dp)
+        val eventStatus = statusView("Dispatch 测试事件并统计订阅结果")
+        actionRow(
+            eventCard,
+            pillButton(activity, "事件总线自检", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val bus = runtime.eventBus
+                    if (bus == null) {
+                        eventStatus.text = "EventBus 未初始化"
+                    } else {
+                        var delivered = 0
+                        val subscription = bus.subscribe<MessageReceivedEvent> { delivered++ }
+                        val sample = Message(
+                            id = 1L,
+                            contact = ContactRef(ChatType.FRIEND, "10001"),
+                            senderUin = "10001",
+                            elements = listOf(MessageElement.Text("ping")),
+                        )
+                        val report = bus.dispatch(MessageReceivedEvent(sample))
+                        subscription.close()
+                        eventStatus.text = "投递 $delivered 次，报告 delivered=${report.delivered} failed=${report.failed}"
+                    }
+                }
+            },
+        )
+        eventCard.addView(eventStatus)
+        page.addView(eventCard)
+
+        val taskCard = card(activity, palette, ::dp)
+        val taskStatus = statusView("TaskScheduler 延迟任务")
+        actionRow(
+            taskCard,
+            pillButton(activity, "3 秒后提示", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val scheduler = runtime.scheduler
+                    if (scheduler == null) {
+                        taskStatus.text = "TaskScheduler 未初始化"
+                    } else {
+                        scheduler.schedule("demo-toast", 3000L) {
+                            Handler(Looper.getMainLooper()).post {
+                                runCatching {
+                                    Toast.makeText(activity.applicationContext, "QQ Module SDK 定时任务触发", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        taskStatus.text = "已调度：3 秒后弹出 Toast"
+                    }
+                }
+            },
+        )
+        taskCard.addView(taskStatus)
+        page.addView(taskCard)
+
+        val dexCard = card(activity, palette, ::dp)
+        val dexStatus = statusView("DexKit 会话检测（后台线程）")
+        actionRow(
+            dexCard,
+            pillButton(activity, "检测 DexKit", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val currentEnv = runtime.env
+                    if (currentEnv == null) {
+                        dexStatus.text = "HostEnv 未就绪"
+                    } else {
+                        dexStatus.text = "检测中…"
+                        Thread {
+                            val session = DexKitSession(cacheFile = File(currentEnv.moduleDataPath, "dexkit/demo-cache.properties"))
+                            val key = DexCacheKey(
+                                moduleVersion = "0.1.0",
+                                hostVersionCode = currentEnv.hostProfile.version.versionCode,
+                                hostVersionName = currentEnv.hostProfile.version.versionName,
+                            )
+                            val opened = session.open(activity.applicationInfo.sourceDir, currentEnv.hostClassLoader, key)
+                            val text = if (opened.isSuccess) {
+                                "DexKit 已打开：dex=${session.dexCount}，复用缓存=${session.isCacheReused}"
+                            } else {
+                                "打开失败：${opened.errorOrNull()?.message}"
+                            }
+                            session.close()
+                            Handler(Looper.getMainLooper()).post {
+                                runCatching { dexStatus.text = text }
+                            }
+                        }.start()
+                    }
+                }
+            },
+        )
+        dexCard.addView(dexStatus)
+        page.addView(dexCard)
 
         dialog.setContentView(scroll)
         dialog.show()

@@ -6,7 +6,7 @@
 模块 → 调用 SDK → QQ 最终实现
 ```
 
-当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime`、`sdk/store-android`、`sdk/qq`、`sdk/qq-ui` 已落地。`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」；`sdk/qq-ui` 的 `QqSettingsEntryInjector` 会在 QQ 设置页顶部注入「SDK 调试」入口，点击打开进程内调试面板（运行状态、功能开关、选项编辑、只读账号/群列表调试）。78 个单测通过、示例 APK 可构建。QQ 宿主适配 v1 的反射网关仅覆盖账号、uin/uid、群列表、撤回、全员禁言（发送与好友判断返回 `UNSUPPORTED`）；引擎、Bootstrap、设置入口与反射网关均待 QQ/TIM 真机验证。
+当前处于 M2/M3 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/task`、`sdk/qq-protocol`、`sdk/test`、`sdk/annotations`、`sdk/processor`、`sdk/stubs`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime`、`sdk/store-android`、`sdk/qq`、`sdk/qq-ui`、`sdk/dexkit` 已落地。`samples/demo-module` 打通「入口 → Bootstrap → LegacyHookEngine → GeneratedFeatureList → FeatureRegistry」，并在 QQ 设置页顶部注入「SDK 调试」入口，打开进程内调试面板：运行状态、功能开关、选项编辑，以及对账号/群列表、事件总线、协议编解码（WUP/OIDB）、配置备份、任务调度、DexKit 会话的自检。91 个单测通过、示例 APK 可构建。仍待完善：反射网关的 `send` / 部分好友查询、消息菜单等宿主 UI 注入、按首帧调度的 DEFERRED/BACKGROUND 执行器、Zygisk 引擎（计划后置）；引擎、Bootstrap、设置入口、DexKit 与反射网关均待 QQ/TIM 真机验证。
 
 ## 身份
 
@@ -40,10 +40,10 @@
 | `sdk/core` | 纯 JVM 实现：注册表、启动计划、钩子生命周期、符号解析、条件求值 |
 | `sdk/hook`、`sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/hook-zygisk` | Hook 契约与引擎实现 |
 | `sdk/runtime` | Android 适配：ClassLoader 捕获、四阶段启动、Activity 代理、资源注入 |
-| `sdk/store`、`sdk/store-android`、`sdk/event`、`sdk/dexkit` | 配置存储与 Android SharedPreferences 后端、事件总线、DexKit 封装与缓存 |
-| `sdk/qq`、`sdk/qq-protocol`、`sdk/qq-ui` | QQ / TIM 宿主适配 v1（模型、服务、反射网关、消息事件桥）；协议栈与宿主 UI 接入为规划项 |
+| `sdk/store`、`sdk/store-android`、`sdk/event`、`sdk/dexkit`、`sdk/task` | 配置存储与 Android SharedPreferences 后端、版本化备份、事件总线、DexKit 会话与缓存策略、延迟/周期任务调度 |
+| `sdk/qq`、`sdk/qq-protocol`、`sdk/qq-ui` | QQ / TIM 宿主适配（模型、服务、反射网关、消息事件桥）、OIDB/WUP 编解码、Servlet 注入与 ServiceMsg 拦截、设置页入口注入 |
 | `sdk/feature`、`sdk/annotations`、`sdk/processor` | 可选 Feature 模型、注解与 KSP 注册表生成 |
-| `sdk/stubs`、`sdk/test` | QQ 类签名桩（`compileOnly`）、测试夹具与契约测试套件 |
+| `sdk/stubs`、`sdk/test` | QQ 宿主类编译桩（`compileOnly`，不随运行时加载）、测试夹具与契约测试套件 |
 | `samples/` | 示例模块与迁移适配示例 |
 
 完整的依赖规则与模块边界见线上 [架构设计](https://blog.miomoe.cn/docs/qq-module/architecture)。本地构建与测试：`./gradlew test`；示例模块：`./gradlew :samples:demo-module:assembleDebug`。

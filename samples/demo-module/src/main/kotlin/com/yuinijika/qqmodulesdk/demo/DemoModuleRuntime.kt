@@ -3,9 +3,11 @@ package com.yuinijika.qqmodulesdk.demo
 import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.api.HostEnv
 import com.yuinijika.qqmodulesdk.api.qq.QqServices
+import com.yuinijika.qqmodulesdk.event.EventBus
 import com.yuinijika.qqmodulesdk.feature.FeatureRegistry
 import com.yuinijika.qqmodulesdk.hook.HookEngine
 import com.yuinijika.qqmodulesdk.hook.HookScope
+import com.yuinijika.qqmodulesdk.task.TaskScheduler
 import java.util.concurrent.ConcurrentHashMap
 
 /** Process-local state shared by the demo entry point, features and debug UI. */
@@ -27,6 +29,12 @@ internal object DemoModuleRuntime {
 
     @Volatile
     var qq: QqServices? = null
+
+    @Volatile
+    var eventBus: EventBus? = null
+
+    @Volatile
+    var scheduler: TaskScheduler? = null
 
     val installedInfraTasks: MutableSet<String> = ConcurrentHashMap.newKeySet()
 

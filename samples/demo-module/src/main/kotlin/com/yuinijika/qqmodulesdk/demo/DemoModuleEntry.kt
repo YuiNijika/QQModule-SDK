@@ -4,6 +4,7 @@ import com.yuinijika.qqmodulesdk.api.ConfigScope
 import com.yuinijika.qqmodulesdk.api.HookFrameworkKind
 import com.yuinijika.qqmodulesdk.api.LogLevel
 import com.yuinijika.qqmodulesdk.api.SdkResult
+import com.yuinijika.qqmodulesdk.event.EventBus
 import com.yuinijika.qqmodulesdk.feature.FeatureRegistry
 import com.yuinijika.qqmodulesdk.generated.GeneratedFeatureList
 import com.yuinijika.qqmodulesdk.hook.HookScope
@@ -17,6 +18,7 @@ import com.yuinijika.qqmodulesdk.runtime.AndroidSdkLog
 import com.yuinijika.qqmodulesdk.runtime.BootstrapSpec
 import com.yuinijika.qqmodulesdk.runtime.HostDetector
 import com.yuinijika.qqmodulesdk.store.android.ScopedConfigStores
+import com.yuinijika.qqmodulesdk.task.TaskScheduler
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 
@@ -40,6 +42,12 @@ public class DemoModuleEntry : IXposedHookLoadPackage {
             DemoModuleRuntime.engine = engine
             DemoModuleRuntime.env = env
             DemoModuleRuntime.qq = QqServiceLocator(ReflectiveQqHostGateway(env.hostClassLoader))
+            DemoModuleRuntime.eventBus = EventBus { _, error ->
+                log.log(LogLevel.ERROR, TAG, "Event listener failed", error)
+            }
+            DemoModuleRuntime.scheduler = TaskScheduler(errorHandler = { name, error ->
+                log.log(LogLevel.ERROR, TAG, "Scheduled task '$name' failed", error)
+            })
             val store = ScopedConfigStores(app, MODULE_ID).forScope(ConfigScope.GLOBAL)
             DemoModuleRuntime.store = store
             val registry = FeatureRegistry(
