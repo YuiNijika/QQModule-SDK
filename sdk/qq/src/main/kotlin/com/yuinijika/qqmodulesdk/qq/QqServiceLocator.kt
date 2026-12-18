@@ -1,0 +1,88 @@
+package com.yuinijika.qqmodulesdk.qq
+
+import com.yuinijika.qqmodulesdk.api.ErrorCode
+import com.yuinijika.qqmodulesdk.api.SdkResult
+import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
+import com.yuinijika.qqmodulesdk.api.qq.AccountService
+import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.ContactService
+import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.GroupService
+import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import com.yuinijika.qqmodulesdk.api.qq.MessageService
+import com.yuinijika.qqmodulesdk.api.qq.QqServices
+
+/**
+ * Default [QqServices] implementation over a [QqHostGateway]. Argument validation
+ * and exception-to-[SdkResult.Failure] translation happen here so every gateway
+ * (reflective or custom) shares the same public behavior.
+ */
+public class QqServiceLocator(
+    private val gateway: QqHostGateway,
+) : QqServices {
+    override val account: AccountService = GatewayAccountService(gateway)
+    override val contacts: ContactService = GatewayContactService(gateway)
+    override val groups: GroupService = GatewayGroupService(gateway)
+    override val messages: MessageService = GatewayMessageService(gateway)
+}
+
+private fun invalid(message: String): SdkResult.Failure =
+    SdkResult.Failure(ErrorCode.INVALID_ARGUMENT, message)
+
+private inline fun <T> guarded(operation: String, block: () -> SdkResult<T>): SdkResult<T> = try {
+    block()
+} catch (t: Throwable) {
+    SdkResult.Failure(ErrorCode.INTERNAL, "$operation failed: ${t.message}", t)
+}
+
+private class GatewayAccountService(private val gateway: QqHostGateway) : AccountService {
+    override fun current(): SdkResult<AccountInfo> = guarded("account.current") { gateway.currentAccount() }
+
+    override fun isLoggedIn(): Boolean = current().getOrNull()?.isLoggedIn == true
+}
+
+private class GatewayContactService(private val gateway: QqHostGateway) : ContactService {
+    override fun isFriend(uin: String): SdkResult<Boolean> = guarded("contacts.isFriend") {
+        if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+        gateway.isFriend(uin.trim())
+    }
+
+    override fun uidFromUin(uin: String): SdkResult<String> = guarded("contacts.uidFromUin") {
+        if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+        gateway.uidFromUin(uin.trim())
+    }
+
+    override fun uinFromUid(uid: String): SdkResult<String> = guarded("contacts.uinFromUid") {
+        if (uid.isBlank()) return@guarded invalid("uid must not be blank")
+        gateway.uinFromUid(uid.trim())
+    }
+}
+
+private class GatewayGroupService(private val gateway: QqHostGateway) : GroupService {
+    override fun groups(): SdkResult<List<GroupInfo>> = guarded("groups.groups") { gateway.groups() }
+
+    override fun setShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit> =
+        guarded("groups.setShutUpAll") {
+            if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
+            gateway.setGroupShutUpAll(groupUin.trim(), enable)
+        }
+}
+
+private class GatewayMessageService(private val gateway: QqHostGateway) : MessageService {
+    override fun sendText(contact: ContactRef, text: String): SdkResult<Unit> =
+        send(contact, listOf(MessageElement.Text(text)))
+
+    override fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit> =
+        guarded("messages.send") {
+            if (!contact.isValid) return@guarded invalid("contact is invalid")
+            if (elements.isEmpty()) return@guarded invalid("elements must not be empty")
+            gateway.send(contact, elements)
+        }
+
+    override fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit> =
+        guarded("messages.recall") {
+            if (!contact.isValid) return@guarded invalid("contact is invalid")
+            if (messageId < 0L) return@guarded invalid("messageId must not be negative")
+            gateway.recall(contact, messageId)
+        }
+}

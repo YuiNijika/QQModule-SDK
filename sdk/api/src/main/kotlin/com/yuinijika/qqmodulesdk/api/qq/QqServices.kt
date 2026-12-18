@@ -1,0 +1,37 @@
+package com.yuinijika.qqmodulesdk.api.qq
+
+import com.yuinijika.qqmodulesdk.api.SdkResult
+
+/** Read-only view of the signed-in account. */
+public interface AccountService {
+    public fun current(): SdkResult<AccountInfo>
+    public fun isLoggedIn(): Boolean
+}
+
+/** Contact related queries. Host-specific lookups stay behind the adapter. */
+public interface ContactService {
+    public fun isFriend(uin: String): SdkResult<Boolean>
+    public fun uidFromUin(uin: String): SdkResult<String>
+    public fun uinFromUid(uid: String): SdkResult<String>
+}
+
+/** Group queries and moderation primitives. */
+public interface GroupService {
+    public fun groups(): SdkResult<List<GroupInfo>>
+    public fun setShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit>
+}
+
+/** Sending and recalling messages. */
+public interface MessageService {
+    public fun sendText(contact: ContactRef, text: String): SdkResult<Unit>
+    public fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit>
+    public fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit>
+}
+
+/** Entry point for QQ/TIM host services exposed to modules. */
+public interface QqServices {
+    public val account: AccountService
+    public val contacts: ContactService
+    public val groups: GroupService
+    public val messages: MessageService
+}

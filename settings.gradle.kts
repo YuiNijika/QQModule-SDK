@@ -29,6 +29,8 @@ include(
     ":sdk:store",
     ":sdk:feature",
     ":sdk:test",
+    ":sdk:store-android",
+    ":sdk:qq",
     ":sdk:hook-legacy",
     ":sdk:hook-libxposed",
     ":sdk:runtime",

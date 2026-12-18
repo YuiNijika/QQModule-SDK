@@ -1,0 +1,148 @@
+package com.yuinijika.qqmodulesdk.qq
+
+import com.yuinijika.qqmodulesdk.api.ErrorCode
+import com.yuinijika.qqmodulesdk.api.SdkResult
+import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
+import com.yuinijika.qqmodulesdk.api.qq.ChatType
+import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QqServiceLocatorTest {
+    private class FakeGateway : QqHostGateway {
+        var accountResult: SdkResult<AccountInfo> = SdkResult.ok(AccountInfo("10001", nickname = "小鼠"))
+        var friendResult: SdkResult<Boolean> = SdkResult.ok(true)
+        var uidResult: SdkResult<String> = SdkResult.ok("uid-1")
+        var uinResult: SdkResult<String> = SdkResult.ok("10001")
+        var groupsResult: SdkResult<List<GroupInfo>> = SdkResult.ok(listOf(GroupInfo("123", "测试群", "10001")))
+        var sendResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var recallResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var shutUpResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var throwOnSend: Throwable? = null
+
+        val calls = mutableListOf<String>()
+        var lastUid: String? = null
+        var lastContact: ContactRef? = null
+        var lastElements: List<MessageElement> = emptyList()
+        var lastRecallId: Long = -1
+        var lastShutUp: Pair<String, Boolean>? = null
+
+        override fun currentAccount(): SdkResult<AccountInfo> {
+            calls += "currentAccount"
+            return accountResult
+        }
+
+        override fun isFriend(uin: String): SdkResult<Boolean> {
+            calls += "isFriend:$uin"
+            return friendResult
+        }
+
+        override fun uidFromUin(uin: String): SdkResult<String> {
+            calls += "uidFromUin:$uin"
+            lastUid = uin
+            return uidResult
+        }
+
+        override fun uinFromUid(uid: String): SdkResult<String> {
+            calls += "uinFromUid:$uid"
+            return uinResult
+        }
+
+        override fun groups(): SdkResult<List<GroupInfo>> {
+            calls += "groups"
+            return groupsResult
+        }
+
+        override fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit> {
+            calls += "send"
+            lastContact = contact
+            lastElements = elements
+            throwOnSend?.let { throw it }
+            return sendResult
+        }
+
+        override fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit> {
+            calls += "recall"
+            lastRecallId = messageId
+            return recallResult
+        }
+
+        override fun setGroupShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit> {
+            calls += "setGroupShutUpAll"
+            lastShutUp = groupUin to enable
+            return shutUpResult
+        }
+    }
+
+    private val gateway = FakeGateway()
+    private val services = QqServiceLocator(gateway)
+    private val groupContact = ContactRef(ChatType.GROUP, "12345")
+
+    @Test
+    fun accountServiceExposesLoginState() {
+        assertEquals("10001", services.account.current().getOrNull()?.uin)
+        assertTrue(services.account.isLoggedIn())
+
+        gateway.accountResult = SdkResult.Failure(ErrorCode.NOT_READY, "no account")
+        assertFalse(services.account.isLoggedIn())
+        assertEquals(ErrorCode.NOT_READY, services.account.current().errorOrNull()?.code)
+    }
+
+    @Test
+    fun contactServiceValidatesInputsAndTrims() {
+        assertTrue(services.contacts.isFriend(" 10001 ").getOrNull() == true)
+        assertEquals("isFriend:10001", gateway.calls.last())
+
+        services.contacts.uidFromUin(" 10001 ")
+        assertEquals("10001", gateway.lastUid)
+        assertEquals("uid-1", services.contacts.uidFromUin("10001").getOrNull())
+        assertEquals("10001", services.contacts.uinFromUid("uid-1").getOrNull())
+
+        val blank = services.contacts.uidFromUin("   ")
+        assertEquals(ErrorCode.INVALID_ARGUMENT, blank.errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.contacts.uinFromUid("").errorOrNull()?.code)
+    }
+
+    @Test
+    fun groupServiceMapsGroupsAndValidatesShutUp() {
+        assertEquals(listOf(GroupInfo("123", "测试群", "10001")), services.groups.groups().getOrNull())
+        assertTrue(services.groups.setShutUpAll(" 12345 ", true).isSuccess)
+        assertEquals("12345" to true, gateway.lastShutUp)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setShutUpAll("", false).errorOrNull()?.code)
+    }
+
+    @Test
+    fun messageServiceConvertsTextAndValidates() {
+        assertTrue(services.messages.sendText(groupContact, "hello").isSuccess)
+        assertEquals(groupContact, gateway.lastContact)
+        assertEquals(listOf(MessageElement.Text("hello")), gateway.lastElements)
+
+        val empty = services.messages.send(groupContact, emptyList())
+        assertEquals(ErrorCode.INVALID_ARGUMENT, empty.errorOrNull()?.code)
+
+        val badContact = ContactRef(ChatType.UNKNOWN, "")
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.messages.sendText(badContact, "hi").errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.messages.recall(groupContact, -1L).errorOrNull()?.code)
+
+        assertTrue(services.messages.recall(groupContact, 99L).isSuccess)
+        assertEquals(99L, gateway.lastRecallId)
+    }
+
+    @Test
+    fun gatewayFailuresAndExceptionsAreNormalized() {
+        gateway.sendResult = SdkResult.Failure(ErrorCode.CAPABILITY_MISSING, "no service")
+        val failure = services.messages.sendText(groupContact, "x")
+        assertEquals(ErrorCode.CAPABILITY_MISSING, failure.errorOrNull()?.code)
+
+        gateway.throwOnSend = IllegalStateException("host exploded")
+        val thrown = services.messages.sendText(groupContact, "x")
+        val error = thrown.errorOrNull()
+        assertEquals(ErrorCode.INTERNAL, error?.code)
+        assertTrue(error?.message.orEmpty().contains("messages.send failed"))
+        assertEquals("host exploded", error?.cause?.message)
+    }
+}

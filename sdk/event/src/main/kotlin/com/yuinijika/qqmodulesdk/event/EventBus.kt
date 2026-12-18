@@ -4,26 +4,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicLong
 
-/** Marker interface for events dispatched through [EventBus]. */
-public interface Event
-
-/** Event that a listener may cancel; cancelling stops delivery to remaining listeners. */
-public interface CancellableEvent : Event {
-    public val isCancelled: Boolean
-    public fun cancel()
-}
-
-/** Convenience base class for cancellable events. */
-public abstract class AbstractCancellableEvent : CancellableEvent {
-    @Volatile
-    private var cancelled: Boolean = false
-
-    override val isCancelled: Boolean get() = cancelled
-
-    override fun cancel() {
-        cancelled = true
-    }
-}
+/** Event marker types live in `sdk-api` so services can declare events without depending on this module. */
+public typealias Event = com.yuinijika.qqmodulesdk.api.Event
+public typealias CancellableEvent = com.yuinijika.qqmodulesdk.api.CancellableEvent
+public typealias AbstractCancellableEvent = com.yuinijika.qqmodulesdk.api.AbstractCancellableEvent
 
 /** Summary of one synchronous dispatch. */
 public data class DispatchReport(

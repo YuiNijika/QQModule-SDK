@@ -1,5 +1,6 @@
 package com.yuinijika.qqmodulesdk.demo
 
+import com.yuinijika.qqmodulesdk.api.ConfigScope
 import com.yuinijika.qqmodulesdk.api.HookFrameworkKind
 import com.yuinijika.qqmodulesdk.api.LogLevel
 import com.yuinijika.qqmodulesdk.api.SdkResult
@@ -11,7 +12,9 @@ import com.yuinijika.qqmodulesdk.runtime.AndroidBootstrap
 import com.yuinijika.qqmodulesdk.runtime.AndroidSdkLog
 import com.yuinijika.qqmodulesdk.runtime.BootstrapSpec
 import com.yuinijika.qqmodulesdk.runtime.HostDetector
-import com.yuinijika.qqmodulesdk.store.InMemoryConfigStore
+import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
+import com.yuinijika.qqmodulesdk.qq.ReflectiveQqHostGateway
+import com.yuinijika.qqmodulesdk.store.android.ScopedConfigStores
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 
@@ -30,9 +33,10 @@ public class DemoModuleEntry : IXposedHookLoadPackage {
         val result = bootstrap.initialize(
             hostClassLoader = lpparam.classLoader,
             spec = BootstrapSpec(moduleId = MODULE_ID),
-        ) { _, env ->
+        ) { app, env ->
             DemoModuleRuntime.hookScope = HookScope(engine, MODULE_ID)
-            val store = InMemoryConfigStore()
+            DemoModuleRuntime.qq = QqServiceLocator(ReflectiveQqHostGateway(env.hostClassLoader))
+            val store = ScopedConfigStores(app, MODULE_ID).forScope(ConfigScope.GLOBAL)
             val registry = FeatureRegistry(
                 configStore = store,
                 env = env,

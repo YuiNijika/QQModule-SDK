@@ -1,0 +1,128 @@
+package com.yuinijika.qqmodulesdk.qq
+
+import com.yuinijika.qqmodulesdk.api.qq.ChatType
+import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import com.yuinijika.qqmodulesdk.api.qq.MessageReceivedEvent
+import com.yuinijika.qqmodulesdk.api.qq.MessageSentEvent
+import com.yuinijika.qqmodulesdk.event.EventBus
+import com.yuinijika.qqmodulesdk.event.subscribe
+import com.yuinijika.qqmodulesdk.hook.HookScope
+import com.yuinijika.qqmodulesdk.test.FakeHookEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class QqMessageBridgeTest {
+    private class HostTextElement(val content: String)
+    private class HostPicElement(val originImageUrl: String?, val sourcePath: String? = null)
+    private class HostFileElement(val filePath: String, val fileName: String)
+    private class HostElement(
+        val elementType: Int,
+        val textElement: HostTextElement? = null,
+        val picElement: HostPicElement? = null,
+        val fileElement: HostFileElement? = null,
+    )
+
+    private class HostMsgRecord(
+        val msgId: Long,
+        val chatType: Int,
+        val peerUin: String,
+        val peerUid: String?,
+        val senderUin: String,
+        val senderUid: String?,
+        val msgTime: Long,
+        val elements: List<HostElement>,
+    )
+
+    private class ReceiveService {
+        val calls = mutableListOf<Any>()
+        fun onRecvMsg(records: ArrayList<Any>) {
+            calls.add(records)
+        }
+    }
+
+    private class SendService {
+        fun onAddSendMsg(record: Any) = Unit
+    }
+
+    private fun record(id: Long = 42L) = HostMsgRecord(
+        msgId = id,
+        chatType = 2,
+        peerUin = "123456",
+        peerUid = "group-uid",
+        senderUin = "10001",
+        senderUid = "user-uid",
+        msgTime = 1700000000L,
+        elements = listOf(
+            HostElement(1, textElement = HostTextElement("hello ")),
+            HostElement(2, picElement = HostPicElement("https://example.invalid/a.jpg", "/tmp/a.jpg")),
+            HostElement(3, fileElement = HostFileElement("/tmp/a.apk", "a.apk")),
+            HostElement(99),
+        ),
+    )
+
+    @Test
+    fun mapsHostRecordAndElements() {
+        val raw = record()
+        val message = QqMessageMapper.fromHostRecord(raw)
+        assertNotNull(message)
+        message!!
+        assertEquals(42L, message.id)
+        assertEquals(ChatType.GROUP, message.contact.chatType)
+        assertEquals("123456", message.contact.peerUin)
+        assertEquals("group-uid", message.contact.peerUid)
+        assertEquals("10001", message.senderUin)
+        assertEquals("user-uid", message.senderUid)
+        assertEquals(1700000000L, message.timestampSec)
+        assertEquals(raw, message.raw)
+        assertEquals("hello ", message.text)
+        assertEquals(
+            listOf(
+                MessageElement.Text("hello "),
+                MessageElement.Image(url = "https://example.invalid/a.jpg", path = "/tmp/a.jpg"),
+                MessageElement.File("/tmp/a.apk", "a.apk"),
+            ),
+            message.elements.take(3),
+        )
+        val other = message.elements.last() as MessageElement.Other
+        assertEquals(99, other.type)
+        assertNull(QqMessageMapper.fromHostRecord(null))
+    }
+
+    @Test
+    fun receiveHookDispatchesNormalizedEvents() {
+        val engine = FakeHookEngine()
+        val bus = EventBus()
+        val received = mutableListOf<MessageReceivedEvent>()
+        bus.subscribe<MessageReceivedEvent> { received += it }
+        val method = ReceiveService::class.java.getDeclaredMethod("onRecvMsg", ArrayList::class.java)
+        val bridge = QqMessageEventBridge(HookScope(engine, "qq-events"), bus)
+        bridge.installReceive(method)
+
+        val service = ReceiveService()
+        val records = arrayListOf<Any>(record(7L))
+        engine.dispatch(method, service, arrayOf(records)) { null }
+
+        assertEquals(1, received.size)
+        assertEquals(7L, received.single().message.id)
+        assertEquals("hello ", received.single().message.text)
+    }
+
+    @Test
+    fun sendHookDispatchesSentEventsAndAcceptsSingleRecord() {
+        val engine = FakeHookEngine()
+        val bus = EventBus()
+        val sent = mutableListOf<MessageSentEvent>()
+        bus.subscribe<MessageSentEvent> { sent += it }
+        val method = SendService::class.java.getDeclaredMethod("onAddSendMsg", Any::class.java)
+        val bridge = QqMessageEventBridge(HookScope(engine, "qq-events"), bus)
+        bridge.installSend(method)
+
+        engine.dispatch(method, SendService(), arrayOf(record(9L))) { null }
+        assertEquals(1, sent.size)
+        assertEquals(9L, sent.single().message.id)
+        assertTrue(sent.single().message.elements.isNotEmpty())
+    }
+}

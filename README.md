@@ -6,7 +6,7 @@
 模块 → 调用 SDK → QQ 最终实现
 ```
 
-当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime` 已落地；`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」链路，56 个单测通过、示例 APK 可构建。QQ 宿主适配（`sdk/qq*`）与 DexKit 尚未开始，引擎与启动链路待真机验证。
+当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime`、`sdk/store-android`、`sdk/qq` 已落地；`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」，并接入 `ScopedConfigStores` 与 `QqServiceLocator`。77 个单测通过、示例 APK 可构建。QQ 宿主适配 v1 的反射网关仅覆盖账号、uin/uid、群列表、撤回、全员禁言（发送与好友判断返回 `UNSUPPORTED`）；引擎、Bootstrap 与反射网关均待 QQ/TIM 真机验证。
 
 ## 身份
 
@@ -40,8 +40,8 @@
 | `sdk/core` | 纯 JVM 实现：注册表、启动计划、钩子生命周期、符号解析、条件求值 |
 | `sdk/hook`、`sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/hook-zygisk` | Hook 契约与引擎实现 |
 | `sdk/runtime` | Android 适配：ClassLoader 捕获、四阶段启动、Activity 代理、资源注入 |
-| `sdk/store`、`sdk/event`、`sdk/dexkit` | 配置存储、事件总线、DexKit 封装与缓存 |
-| `sdk/qq`、`sdk/qq-protocol`、`sdk/qq-ui` | QQ / TIM 宿主适配、协议栈、宿主 UI 接入 |
+| `sdk/store`、`sdk/store-android`、`sdk/event`、`sdk/dexkit` | 配置存储与 Android SharedPreferences 后端、事件总线、DexKit 封装与缓存 |
+| `sdk/qq`、`sdk/qq-protocol`、`sdk/qq-ui` | QQ / TIM 宿主适配 v1（模型、服务、反射网关、消息事件桥）；协议栈与宿主 UI 接入为规划项 |
 | `sdk/feature`、`sdk/annotations`、`sdk/processor` | 可选 Feature 模型、注解与 KSP 注册表生成 |
 | `sdk/stubs`、`sdk/test` | QQ 类签名桩（`compileOnly`）、测试夹具与契约测试套件 |
 | `samples/` | 示例模块与迁移适配示例 |
