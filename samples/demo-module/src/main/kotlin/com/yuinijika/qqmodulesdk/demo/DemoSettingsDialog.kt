@@ -4,11 +4,17 @@ import android.app.Activity
 import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.AdapterView
@@ -28,204 +34,492 @@ import com.yuinijika.qqmodulesdk.feature.OptionKind
 
 /**
  * Basic SDK debug and settings panel shown from the injected QQ settings entry.
- * Uses only framework views so it works inside the host process without extra
- * resources or Compose dependencies.
+ * Uses framework views only; cards, controls and colors are built programmatically
+ * and follow the current light/dark mode.
  */
 internal object DemoSettingsDialog {
+    private class Palette(
+        val background: Int,
+        val card: Int,
+        val primaryText: Int,
+        val secondaryText: Int,
+        val accent: Int,
+        val divider: Int,
+        val field: Int,
+        val switchOff: Int,
+        val pill: Int,
+        val pillText: Int,
+        val badgeBg: Int,
+    )
+
+    private fun paletteFor(dark: Boolean): Palette = if (dark) {
+        Palette(
+            background = 0xFF000000.toInt(),
+            card = 0xFF1C1C1E.toInt(),
+            primaryText = 0xFFFFFFFF.toInt(),
+            secondaryText = 0xFF98989F.toInt(),
+            accent = 0xFF0A84FF.toInt(),
+            divider = 0xFF38383A.toInt(),
+            field = 0xFF2C2C2E.toInt(),
+            switchOff = 0xFF39393D.toInt(),
+            pill = 0xFF2C2C2E.toInt(),
+            pillText = 0xFF0A84FF.toInt(),
+            badgeBg = 0xFF2C2C2E.toInt(),
+        )
+    } else {
+        Palette(
+            background = 0xFFF2F2F7.toInt(),
+            card = 0xFFFFFFFF.toInt(),
+            primaryText = 0xFF000000.toInt(),
+            secondaryText = 0xFF6C6C70.toInt(),
+            accent = 0xFF007AFF.toInt(),
+            divider = 0xFFE5E5EA.toInt(),
+            field = 0xFFF2F2F7.toInt(),
+            switchOff = 0xFFD1D1D6.toInt(),
+            pill = 0xFFE9E9EE.toInt(),
+            pillText = 0xFF007AFF.toInt(),
+            badgeBg = 0xFFE9E9EE.toInt(),
+        )
+    }
+
     fun show(context: Context) {
         val activity = context.findActivity()
         if (activity == null) {
             Toast.makeText(context, "SDK 调试面板：无法取得 Activity 上下文", Toast.LENGTH_LONG).show()
             return
         }
-        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Light_NoActionBar)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val night = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val palette = paletteFor(night)
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int): Int = (value * density).toInt()
 
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(24))
-        }
-        fun addTitle(text: String, size: Float = 18f) {
-            root.addView(TextView(activity).apply {
-                this.text = text
-                textSize = size
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, dp(14), 0, dp(6))
-            })
-        }
-        fun addBody(text: String): TextView {
-            val view = TextView(activity).apply {
-                this.text = text
-                textSize = 14f
-                setPadding(0, dp(2), 0, dp(2))
-            }
-            root.addView(view)
-            return view
-        }
+        val dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar)
 
-        addTitle("QQ Module SDK 调试", 22f)
+        val scroll = ScrollView(activity).apply { isFillViewport = true }
+        val page = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(28))
+        }
+        scroll.addView(page)
+
+        // Header
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), 0, dp(8))
+        }
+        val titleBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleBox.addView(makeText(activity, "QQ Module SDK", 26f, palette.primaryText, bold = true))
+        titleBox.addView(makeText(activity, "调试与设置", 13f, palette.secondaryText))
+        header.addView(titleBox)
+        header.addView(pillButton(activity, "完成", palette, ::dp, primary = true).apply {
+            setOnClickListener { dialog.dismiss() }
+        })
+        page.addView(header)
+
         val runtime = DemoModuleRuntime
         val env = runtime.env
         val engine = runtime.engine
-        addBody(
-            if (env == null) {
-                "状态：SDK 未就绪（Bootstrap 回调尚未执行）"
-            } else {
-                "宿主：${env.hostProfile.hostType} ${env.hostProfile.version.versionName} " +
-                    "(${env.hostProfile.version.versionCode})\n进程：${env.processName} [${env.processRole}]\n" +
-                    "Android API：${env.hostProfile.androidApiLevel}｜能力：" +
-                    env.hostProfile.capabilities.joinToString { it.name }.ifEmpty { "无" }
-            },
-        )
-        engine?.let {
-            addBody("框架：${it.info.kind} / ${it.info.name} ${it.info.version} (api ${it.info.apiLevel})")
-        }
 
-        val accountView = addBody("账号：读取中…")
+        // Status card
+        page.addView(sectionTitle(activity, "运行状态", palette, ::dp))
+        val statusCard = card(activity, palette, ::dp)
+        if (env == null) {
+            statusCard.addView(infoRow(activity, "状态", "SDK 未就绪（Bootstrap 回调尚未执行）", palette, ::dp))
+        } else {
+            statusCard.addView(
+                infoRow(
+                    activity,
+                    "宿主",
+                    "${env.hostProfile.hostType} ${env.hostProfile.version.versionName} " +
+                        "(${env.hostProfile.version.versionCode})",
+                    palette,
+                    ::dp,
+                ),
+            )
+            statusCard.addView(divider(activity, palette, ::dp, inset = true))
+            statusCard.addView(infoRow(activity, "进程", "${env.processName} · ${env.processRole}", palette, ::dp))
+            statusCard.addView(divider(activity, palette, ::dp, inset = true))
+            statusCard.addView(
+                infoRow(
+                    activity,
+                    "环境",
+                    "API ${env.hostProfile.androidApiLevel} · " +
+                        env.hostProfile.capabilities.joinToString { it.name }.ifEmpty { "无能力" },
+                    palette,
+                    ::dp,
+                ),
+            )
+        }
+        if (engine != null) {
+            statusCard.addView(divider(activity, palette, ::dp, inset = true))
+            statusCard.addView(
+                infoRow(
+                    activity,
+                    "框架",
+                    "${engine.info.name} ${engine.info.version} · ${engine.info.kind}",
+                    palette,
+                    ::dp,
+                ),
+            )
+        }
+        val accountView = makeText(activity, "读取中…", 14f, palette.primaryText)
+        statusCard.addView(divider(activity, palette, ::dp, inset = true))
+        statusCard.addView(infoRow(activity, "账号", accountView, palette, ::dp))
+        page.addView(statusCard)
         fun refreshAccount() {
             val result = runtime.qq?.account?.current()
-            val text = when {
+            accountView.text = when {
                 result == null -> "不可用（QqServices 尚未初始化）"
                 result.isSuccess -> result.getOrNull()?.let { info ->
                     "${info.uin}${info.nickname?.let { nickname -> "（$nickname）" } ?: ""}"
                 } ?: "空"
                 else -> "读取失败：${result.errorOrNull()?.message}"
             }
-            accountView.text = "账号：$text"
         }
         refreshAccount()
 
-        addTitle("功能与选项")
+        // Features
+        page.addView(sectionTitle(activity, "功能与选项", palette, ::dp))
         val registry = runtime.featureRegistry
         val store = runtime.store
         if (registry == null || store == null) {
-            addBody("FeatureRegistry / ConfigStore 尚未初始化")
+            val card = card(activity, palette, ::dp)
+            card.addView(infoRow(activity, "提示", "FeatureRegistry / ConfigStore 尚未初始化", palette, ::dp))
+            page.addView(card)
         } else {
             for (feature in registry.all) {
-                root.addView(featureRow(activity, store, feature, ::dp))
-                if (feature.description.isNotBlank()) addBody("  ${feature.description}")
-                for (option in feature.options) {
-                    root.addView(optionRow(activity, store, option, ::dp))
-                }
+                page.addView(featureCard(activity, store, feature, palette, ::dp))
             }
-            addBody("提示：功能开关仅持久化（已安装 Hook 不会卸载，下次启动生效）；选项修改实时读写。")
+            page.addView(
+                makeText(
+                    activity,
+                    "开关仅持久化，已安装 Hook 不会卸载，下次启动生效；选项修改实时读写。",
+                    12f,
+                    palette.secondaryText,
+                ).apply { setPadding(dp(4), dp(8), dp(4), 0) },
+            )
         }
 
-        addTitle("服务调试（只读）")
-        val groupsView = addBody("群列表：未读取")
-        val buttons = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(Button(activity).apply {
-            text = "刷新账号"
+        // Service debugging
+        page.addView(sectionTitle(activity, "服务调试（只读）", palette, ::dp))
+        val serviceCard = card(activity, palette, ::dp)
+        val groupsView = makeText(activity, "群列表：未读取", 14f, palette.primaryText).apply {
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        }
+        serviceCard.addView(groupsView)
+        val buttonRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12), dp(6), dp(12), dp(12))
+        }
+        buttonRow.addView(pillButton(activity, "刷新账号", palette, ::dp, primary = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
             setOnClickListener { refreshAccount() }
         })
-        buttons.addView(Button(activity).apply {
-            text = "读取群列表"
+        buttonRow.addView(pillButton(activity, "读取群列表", palette, ::dp, primary = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+            }
             setOnClickListener {
                 val result = runtime.qq?.groups?.groups()
                 val text = when {
                     result == null -> "QqServices 尚未初始化"
                     result.isSuccess -> result.getOrNull()
-                        ?.joinToString("\n") { "${it.groupUin} ${it.name}" }
+                        ?.joinToString("\n") { "${it.groupUin}  ${it.name}" }
                         ?.ifEmpty { "（空）" } ?: "（空）"
                     else -> "失败：${result.errorOrNull()?.code} ${result.errorOrNull()?.message}"
                 }
                 groupsView.text = "群列表：\n$text"
             }
         })
-        root.addView(buttons)
-        root.addView(Button(activity).apply {
-            text = "关闭"
-            setOnClickListener { dialog.dismiss() }
-        })
+        serviceCard.addView(buttonRow)
+        page.addView(serviceCard)
 
-        dialog.setContentView(ScrollView(activity).apply { addView(root) })
+        dialog.setContentView(scroll)
         dialog.show()
-        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+        dialog.window?.apply {
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            setBackgroundDrawable(ColorDrawable(palette.background))
+            statusBarColor = palette.background
+        }
     }
 
-    private fun featureRow(activity: Activity, store: ConfigStore, feature: Feature, dp: (Int) -> Int): View {
-        if (feature.hidden) {
-            return TextView(activity).apply {
-                text = "${feature.name}  [${feature.key}]（基础设施任务，始终运行）"
-                textSize = 15f
-                setPadding(0, dp(8), 0, 0)
+    private fun rounded(color: Int, radiusDp: Float, density: Float, strokeDp: Float = 0f, strokeColor: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * density
+            setColor(color)
+            if (strokeDp > 0f) {
+                setStroke((strokeDp * density).toInt().coerceAtLeast(1), strokeColor)
             }
         }
-        return Switch(activity).apply {
-            text = "${feature.name}  [${feature.key}]"
-            textSize = 15f
-            isChecked = store.getBoolean(feature.key, feature.defaultEnabled)
-            setOnCheckedChangeListener { _, checked -> store.putBoolean(feature.key, checked) }
+
+    private fun makeText(activity: Activity, text: String, sp: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(activity).apply {
+            this.text = text
+            textSize = sp
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            includeFontPadding = false
         }
+
+    private fun sectionTitle(activity: Activity, text: String, palette: Palette, dp: (Int) -> Int): TextView =
+        TextView(activity).apply {
+            this.text = text
+            textSize = 13f
+            setTextColor(palette.secondaryText)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(4), dp(18), dp(4), dp(6))
+            includeFontPadding = false
+        }
+
+    private fun card(activity: Activity, palette: Palette, dp: (Int) -> Int): LinearLayout =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(palette.card, 14f, activity.resources.displayMetrics.density)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(4) }
+        }
+
+    private fun divider(activity: Activity, palette: Palette, dp: (Int) -> Int, inset: Boolean): View =
+        View(activity).apply {
+            setBackgroundColor(palette.divider)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                1,
+            ).apply { if (inset) marginStart = dp(16) }
+        }
+
+    private fun infoRow(activity: Activity, label: String, value: String, palette: Palette, dp: (Int) -> Int): View {
+        val valueView = makeText(activity, value, 14f, palette.primaryText)
+        return infoRow(activity, label, valueView, palette, dp)
     }
 
-    private fun optionRow(activity: Activity, store: ConfigStore, option: OptionDescriptor, dp: (Int) -> Int): View {
+    private fun infoRow(activity: Activity, label: String, valueView: TextView, palette: Palette, dp: (Int) -> Int): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        row.addView(makeText(activity, label, 14f, palette.secondaryText).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.32f)
+        })
+        valueView.gravity = Gravity.END
+        row.addView(valueView.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.68f)
+        })
+        return row
+    }
+
+    private fun pillButton(activity: Activity, text: String, palette: Palette, dp: (Int) -> Int, primary: Boolean): Button =
+        Button(activity).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            minWidth = 0
+            minimumWidth = 0
+            stateListAnimator = null
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = rounded(
+                if (primary) palette.accent else palette.pill,
+                12f,
+                activity.resources.displayMetrics.density,
+            )
+            setTextColor(if (primary) 0xFFFFFFFF.toInt() else palette.pillText)
+        }
+
+    private fun styledSwitch(activity: Activity, palette: Palette, checked: Boolean, onChanged: (Boolean) -> Unit): Switch =
+        Switch(activity).apply {
+            isChecked = checked
+            thumbTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(palette.accent, palette.switchOff),
+            )
+            setOnCheckedChangeListener { _, value -> onChanged(value) }
+        }
+
+    private fun featureCard(
+        activity: Activity,
+        store: ConfigStore,
+        feature: Feature,
+        palette: Palette,
+        dp: (Int) -> Int,
+    ): View {
+        val card = card(activity, palette, dp)
+        val headerRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        val titleColumn = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, 0, dp(8), 0)
+        }
+        titleColumn.addView(makeText(activity, feature.name, 16f, palette.primaryText))
+        titleColumn.addView(makeText(activity, feature.key, 12f, palette.secondaryText).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        if (feature.description.isNotBlank()) {
+            titleColumn.addView(makeText(activity, feature.description, 13f, palette.secondaryText).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        headerRow.addView(titleColumn)
+        if (feature.hidden) {
+            headerRow.addView(makeText(activity, "INFRA", 11f, palette.secondaryText, bold = true).apply {
+                background = rounded(palette.badgeBg, 8f, activity.resources.displayMetrics.density)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            })
+        } else {
+            headerRow.addView(
+                styledSwitch(activity, palette, store.getBoolean(feature.key, feature.defaultEnabled)) { checked ->
+                    store.putBoolean(feature.key, checked)
+                },
+            )
+        }
+        card.addView(headerRow)
+
+        for (option in feature.options) {
+            card.addView(divider(activity, palette, dp, inset = true))
+            card.addView(optionRow(activity, store, option, palette, dp))
+        }
+        return card
+    }
+
+    private fun optionRow(
+        activity: Activity,
+        store: ConfigStore,
+        option: OptionDescriptor,
+        palette: Palette,
+        dp: (Int) -> Int,
+    ): View {
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), 0, dp(4))
+            setPadding(dp(16), dp(10), dp(16), dp(12))
         }
-        container.addView(TextView(activity).apply {
-            text = "${option.name.ifBlank { option.settingKey }}  (${option.fullKey})"
-            textSize = 13f
+        val title = option.name.ifBlank { option.settingKey }
+        container.addView(makeText(activity, title, 15f, palette.primaryText))
+        container.addView(makeText(activity, option.fullKey, 12f, palette.secondaryText).apply {
+            setPadding(0, dp(2), 0, dp(6))
         })
         when (option.kind) {
             OptionKind.BOOLEAN -> {
                 val default = option.defaultValue as? Boolean ?: false
-                container.addView(Switch(activity).apply {
-                    isChecked = store.getBoolean(option.fullKey, default)
-                    setOnCheckedChangeListener { _, checked -> store.putBoolean(option.fullKey, checked) }
-                })
+                container.addView(
+                    styledSwitch(activity, palette, store.getBoolean(option.fullKey, default)) { checked ->
+                        store.putBoolean(option.fullKey, checked)
+                    },
+                )
             }
             OptionKind.INT_CHOICE -> {
                 val default = option.defaultValue as? Int ?: 0
-                val spinner = Spinner(activity)
-                val adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, option.choices)
-                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                spinner.adapter = adapter
-                val current = store.getInt(option.fullKey, default)
-                    .coerceIn(0, (option.choices.size - 1).coerceAtLeast(0))
-                spinner.setSelection(current)
-                spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                    override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                        store.putInt(option.fullKey, position)
-                    }
+                val spinner = Spinner(activity).apply {
+                    background = rounded(palette.field, 10f, activity.resources.displayMetrics.density)
+                    adapter = PaletteSpinnerAdapter(
+                        activity,
+                        option.choices,
+                        palette,
+                        activity.resources.displayMetrics.density,
+                    ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                    val current = store.getInt(option.fullKey, default)
+                        .coerceIn(0, (option.choices.size - 1).coerceAtLeast(0))
+                    setSelection(current)
+                    onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                            store.putInt(option.fullKey, position)
+                        }
 
-                    override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                        override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+                    }
                 }
-                container.addView(spinner)
+                container.addView(
+                    spinner,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                )
             }
             OptionKind.INT -> {
                 val default = option.defaultValue as? Int ?: 0
-                container.addView(EditText(activity).apply {
-                    inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-                    setText(store.getInt(option.fullKey, default).toString())
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                        override fun afterTextChanged(s: Editable?) {
-                            val parsed = s?.toString()?.trim()?.toIntOrNull()
-                            if (parsed != null) store.putInt(option.fullKey, parsed)
-                        }
-                    })
-                })
+                container.addView(
+                    styledEditText(activity, palette, dp).apply {
+                        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+                        setText(store.getInt(option.fullKey, default).toString())
+                        addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                            override fun afterTextChanged(s: Editable?) {
+                                val parsed = s?.toString()?.trim()?.toIntOrNull()
+                                if (parsed != null) store.putInt(option.fullKey, parsed)
+                            }
+                        })
+                    },
+                )
             }
             OptionKind.STRING -> {
                 val default = option.defaultValue as? String ?: ""
-                container.addView(EditText(activity).apply {
-                    setText(store.getString(option.fullKey, default) ?: default)
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                        override fun afterTextChanged(s: Editable?) {
-                            store.putString(option.fullKey, s?.toString().orEmpty())
-                        }
-                    })
-                })
+                container.addView(
+                    styledEditText(activity, palette, dp).apply {
+                        setText(store.getString(option.fullKey, default) ?: default)
+                        addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                            override fun afterTextChanged(s: Editable?) {
+                                store.putString(option.fullKey, s?.toString().orEmpty())
+                            }
+                        })
+                    },
+                )
             }
         }
         return container
+    }
+
+    private fun styledEditText(activity: Activity, palette: Palette, dp: (Int) -> Int): EditText =
+        EditText(activity).apply {
+            textSize = 15f
+            setTextColor(palette.primaryText)
+            setHintTextColor(palette.secondaryText)
+            background = rounded(palette.field, 10f, activity.resources.displayMetrics.density)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isSingleLine = true
+            includeFontPadding = false
+        }
+
+    private class PaletteSpinnerAdapter(
+        context: Context,
+        items: List<String>,
+        private val palette: Palette,
+        private val density: Float,
+    ) : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, items) {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = super.getView(position, convertView, parent) as TextView
+            style(view)
+            return view
+        }
+
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = super.getDropDownView(position, convertView, parent) as TextView
+            style(view)
+            view.setBackgroundColor(palette.card)
+            return view
+        }
+
+        private fun style(view: TextView) {
+            view.setTextColor(palette.primaryText)
+            view.textSize = 15f
+            view.setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+        }
     }
 
     private fun Context.findActivity(): Activity? {
