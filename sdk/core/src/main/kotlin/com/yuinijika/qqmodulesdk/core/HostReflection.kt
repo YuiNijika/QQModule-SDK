@@ -1,16 +1,16 @@
-package com.yuinijika.qqmodulesdk.qq
+package com.yuinijika.qqmodulesdk.core
 
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 
-/** Small reflection toolbox used by the QQ host adapters. */
-internal object QqReflection {
-    fun loadClass(loader: ClassLoader, name: String): Class<*>? =
+/** Reflection toolbox shared by host adapters (property/method/constructor lookup with callback proxies). */
+public object HostReflection {
+    public fun loadClass(loader: ClassLoader, name: String): Class<*>? =
         runCatching { Class.forName(name, false, loader) }.getOrNull()
 
     /** Reads a Kotlin/Java property via `getX` / `isX` / `x`, then falls back to a field. */
-    fun readPropertyOrNull(target: Any?, name: String): Any? {
+    public fun readPropertyOrNull(target: Any?, name: String): Any? {
         target ?: return null
         val clazz = target.javaClass
         val capitalized = name.replaceFirstChar { it.uppercaseChar() }
@@ -40,7 +40,7 @@ internal object QqReflection {
         return null
     }
 
-    fun findMethod(start: Class<*>, name: String, args: List<Any?>): Method? {
+    public fun findMethod(start: Class<*>, name: String, args: List<Any?>): Method? {
         for (method in allMethods(start)) {
             if (method.name != name) continue
             if (method.parameterCount != args.size) continue
@@ -51,7 +51,7 @@ internal object QqReflection {
         return null
     }
 
-    private fun allMethods(start: Class<*>): List<Method> {
+    public fun allMethods(start: Class<*>): List<Method> {
         val result = ArrayList<Method>()
         val seen = HashSet<String>()
         fun visit(type: Class<*>?) {
@@ -68,7 +68,7 @@ internal object QqReflection {
         return result
     }
 
-    fun invokeMethod(target: Any, name: String, vararg args: Any?): Any? {
+    public fun invokeMethod(target: Any, name: String, vararg args: Any?): Any? {
         val method = findMethod(target.javaClass, name, args.toList())
             ?: throw NoSuchMethodException("$name(${args.size} args) not found on ${target.javaClass.name}")
         method.isAccessible = true
@@ -79,7 +79,7 @@ internal object QqReflection {
      * Invokes [name] with [fixedArgs], optionally supplying a no-op proxy for a
      * trailing callback interface parameter (for host APIs such as `IOperateCallback`).
      */
-    fun invokeMethodAllowingCallback(target: Any, name: String, vararg fixedArgs: Any?): Any? {
+    public fun invokeMethodAllowingCallback(target: Any, name: String, vararg fixedArgs: Any?): Any? {
         val exact = findMethod(target.javaClass, name, fixedArgs.toList())
         if (exact != null) {
             exact.isAccessible = true
@@ -102,7 +102,7 @@ internal object QqReflection {
         return method.invoke(target, *fixedArgs, callback)
     }
 
-    fun invokeStatic(loader: ClassLoader, className: String, name: String, vararg args: Any?): Any? {
+    public fun invokeStatic(loader: ClassLoader, className: String, name: String, vararg args: Any?): Any? {
         val clazz = loadClass(loader, className) ?: throw ClassNotFoundException(className)
         val method = findMethod(clazz, name, args.toList())
             ?: throw NoSuchMethodException("$className.$name(${args.size} args) not found")
@@ -111,7 +111,7 @@ internal object QqReflection {
     }
 
     /** Tries [classNames] in order and constructs the first class with a compatible constructor. */
-    fun newInstance(loader: ClassLoader, classNames: List<String>, vararg args: Any?): Any? {
+    public fun newInstance(loader: ClassLoader, classNames: List<String>, vararg args: Any?): Any? {
         for (name in classNames) {
             val clazz = loadClass(loader, name) ?: continue
             val constructor = clazz.declaredConstructors.firstOrNull { candidate ->

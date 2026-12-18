@@ -1,5 +1,7 @@
 package com.yuinijika.qqmodulesdk.qq
 
+import com.yuinijika.qqmodulesdk.core.HostReflection
+
 import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.Message
@@ -9,18 +11,18 @@ import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 public object QqMessageMapper {
     public fun fromHostRecord(raw: Any?): Message? {
         raw ?: return null
-        val id = (QqReflection.readPropertyOrNull(raw, "msgId") as? Number)?.toLong() ?: 0L
-        val chatType = ChatType.fromValue((QqReflection.readPropertyOrNull(raw, "chatType") as? Number)?.toInt() ?: 0)
+        val id = (HostReflection.readPropertyOrNull(raw, "msgId") as? Number)?.toLong() ?: 0L
+        val chatType = ChatType.fromValue((HostReflection.readPropertyOrNull(raw, "chatType") as? Number)?.toInt() ?: 0)
         val contact = ContactRef(
             chatType = chatType,
-            peerUin = QqReflection.readPropertyOrNull(raw, "peerUin")?.toString().orEmpty(),
-            peerUid = QqReflection.readPropertyOrNull(raw, "peerUid")?.toString().orEmpty(),
-            guildId = QqReflection.readPropertyOrNull(raw, "guildId")?.toString().orEmpty(),
+            peerUin = HostReflection.readPropertyOrNull(raw, "peerUin")?.toString().orEmpty(),
+            peerUid = HostReflection.readPropertyOrNull(raw, "peerUid")?.toString().orEmpty(),
+            guildId = HostReflection.readPropertyOrNull(raw, "guildId")?.toString().orEmpty(),
         )
-        val senderUin = QqReflection.readPropertyOrNull(raw, "senderUin")?.toString().orEmpty()
-        val senderUid = QqReflection.readPropertyOrNull(raw, "senderUid")?.toString().orEmpty()
-        val timestamp = (QqReflection.readPropertyOrNull(raw, "msgTime") as? Number)?.toLong() ?: 0L
-        val rawElements = QqReflection.readPropertyOrNull(raw, "elements") as? List<*>
+        val senderUin = HostReflection.readPropertyOrNull(raw, "senderUin")?.toString().orEmpty()
+        val senderUid = HostReflection.readPropertyOrNull(raw, "senderUid")?.toString().orEmpty()
+        val timestamp = (HostReflection.readPropertyOrNull(raw, "msgTime") as? Number)?.toLong() ?: 0L
+        val rawElements = HostReflection.readPropertyOrNull(raw, "elements") as? List<*>
         val elements = rawElements?.mapNotNull { mapElement(it) } ?: emptyList()
         return Message(
             id = id,
@@ -35,33 +37,33 @@ public object QqMessageMapper {
 
     private fun mapElement(element: Any?): MessageElement? {
         element ?: return null
-        val type = (QqReflection.readPropertyOrNull(element, "elementType") as? Number)?.toInt() ?: -1
+        val type = (HostReflection.readPropertyOrNull(element, "elementType") as? Number)?.toInt() ?: -1
         return when (type) {
             TYPE_TEXT -> {
-                val text = QqReflection.readPropertyOrNull(element, "textElement")
-                MessageElement.Text(QqReflection.readPropertyOrNull(text, "content")?.toString().orEmpty())
+                val text = HostReflection.readPropertyOrNull(element, "textElement")
+                MessageElement.Text(HostReflection.readPropertyOrNull(text, "content")?.toString().orEmpty())
             }
             TYPE_PIC -> {
-                val pic = QqReflection.readPropertyOrNull(element, "picElement")
+                val pic = HostReflection.readPropertyOrNull(element, "picElement")
                 MessageElement.Image(
-                    url = QqReflection.readPropertyOrNull(pic, "originImageUrl")?.toString(),
-                    path = QqReflection.readPropertyOrNull(pic, "sourcePath")?.toString(),
+                    url = HostReflection.readPropertyOrNull(pic, "originImageUrl")?.toString(),
+                    path = HostReflection.readPropertyOrNull(pic, "sourcePath")?.toString(),
                 )
             }
             TYPE_FILE -> {
-                val file = QqReflection.readPropertyOrNull(element, "fileElement")
+                val file = HostReflection.readPropertyOrNull(element, "fileElement")
                 MessageElement.File(
-                    path = QqReflection.readPropertyOrNull(file, "filePath")?.toString().orEmpty(),
-                    fileName = QqReflection.readPropertyOrNull(file, "fileName")?.toString().orEmpty(),
+                    path = HostReflection.readPropertyOrNull(file, "filePath")?.toString().orEmpty(),
+                    fileName = HostReflection.readPropertyOrNull(file, "fileName")?.toString().orEmpty(),
                 )
             }
             TYPE_VIDEO -> {
-                val video = QqReflection.readPropertyOrNull(element, "videoElement")
-                MessageElement.Video(QqReflection.readPropertyOrNull(video, "filePath")?.toString().orEmpty())
+                val video = HostReflection.readPropertyOrNull(element, "videoElement")
+                MessageElement.Video(HostReflection.readPropertyOrNull(video, "filePath")?.toString().orEmpty())
             }
             TYPE_ARK -> {
-                val ark = QqReflection.readPropertyOrNull(element, "arkElement")
-                MessageElement.Card(QqReflection.readPropertyOrNull(ark, "bytesData")?.toString().orEmpty())
+                val ark = HostReflection.readPropertyOrNull(element, "arkElement")
+                MessageElement.Card(HostReflection.readPropertyOrNull(ark, "bytesData")?.toString().orEmpty())
             }
             else -> MessageElement.Other(type, element)
         }

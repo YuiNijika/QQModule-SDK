@@ -8,19 +8,21 @@ import com.yuinijika.qqmodulesdk.feature.FeatureRegistry
 import com.yuinijika.qqmodulesdk.generated.GeneratedFeatureList
 import com.yuinijika.qqmodulesdk.hook.HookScope
 import com.yuinijika.qqmodulesdk.hook.legacy.LegacyHookEngine
+import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
+import com.yuinijika.qqmodulesdk.qq.ReflectiveQqHostGateway
+import com.yuinijika.qqmodulesdk.qq.ui.QqSettingsEntryInjector
+import com.yuinijika.qqmodulesdk.qq.ui.SettingsEntrySpec
 import com.yuinijika.qqmodulesdk.runtime.AndroidBootstrap
 import com.yuinijika.qqmodulesdk.runtime.AndroidSdkLog
 import com.yuinijika.qqmodulesdk.runtime.BootstrapSpec
 import com.yuinijika.qqmodulesdk.runtime.HostDetector
-import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
-import com.yuinijika.qqmodulesdk.qq.ReflectiveQqHostGateway
 import com.yuinijika.qqmodulesdk.store.android.ScopedConfigStores
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 
 /**
  * Minimal legacy Xposed entry point: wires the SDK bootstrap, generated feature
- * list and feature registry for QQ / TIM host processes.
+ * list, feature registry and the QQ settings debug entry.
  */
 public class DemoModuleEntry : IXposedHookLoadPackage {
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -35,23 +37,25 @@ public class DemoModuleEntry : IXposedHookLoadPackage {
             spec = BootstrapSpec(moduleId = MODULE_ID),
         ) { app, env ->
             DemoModuleRuntime.hookScope = HookScope(engine, MODULE_ID)
+            DemoModuleRuntime.engine = engine
+            DemoModuleRuntime.env = env
             DemoModuleRuntime.qq = QqServiceLocator(ReflectiveQqHostGateway(env.hostClassLoader))
             val store = ScopedConfigStores(app, MODULE_ID).forScope(ConfigScope.GLOBAL)
+            DemoModuleRuntime.store = store
             val registry = FeatureRegistry(
                 configStore = store,
                 env = env,
                 framework = HookFrameworkKind.LEGACY_XPOSED,
                 log = log,
             )
+            DemoModuleRuntime.featureRegistry = registry
             registry.register(GeneratedFeatureList.FEATURES)
             val plan = registry.plan()
             for (report in registry.installAll(plan)) {
                 if (report.hasFailures) {
-                    log.log(
-                        LogLevel.ERROR,
-                        TAG,
-                        "Phase ${report.phase} failures: ${report.failures.joinToString { it.featureKey }}",
-                    )
+                    val message = "Phase ${report.phase} failures: ${report.failures.joinToString { it.featureKey }}"
+                    log.log(LogLevel.ERROR, TAG, message)
+                    engine.log(LogLevel.ERROR, TAG, message)
                 }
             }
             log.log(
@@ -60,9 +64,34 @@ public class DemoModuleEntry : IXposedHookLoadPackage {
                 "SDK demo ready: host=${env.hostProfile.hostType} ${env.hostProfile.version.versionName}, " +
                     "process=${env.processRole}, features=${plan.size}",
             )
+            installSettingsEntry(engine, env, log)
         }
         if (result is SdkResult.Failure) {
             log.log(LogLevel.ERROR, TAG, "Bootstrap failed: ${result.message}", result.cause)
+            engine.log(LogLevel.ERROR, TAG, "Bootstrap failed: ${result.message} ${result.detail.orEmpty()}", result.cause)
+        }
+    }
+
+    private fun installSettingsEntry(
+        engine: LegacyHookEngine,
+        env: com.yuinijika.qqmodulesdk.api.HostEnv,
+        log: AndroidSdkLog,
+    ) {
+        val injector = QqSettingsEntryInjector(env.hostClassLoader, HookScope(engine, MODULE_ID), log)
+        val result = injector.install(
+            SettingsEntrySpec(
+                title = "QQ Module SDK",
+                subtitle = "调试与功能设置",
+                groupTitle = "SDK 调试",
+                iconName = "qui_setting",
+            ),
+        ) { context -> DemoSettingsDialog.show(context) }
+        if (result is SdkResult.Failure) {
+            val message = "Settings entry failed: ${result.message} | ${result.detail.orEmpty()}"
+            log.log(LogLevel.ERROR, TAG, message, result.cause)
+            engine.log(LogLevel.ERROR, TAG, message, result.cause)
+        } else {
+            log.log(LogLevel.INFO, TAG, "Settings entry hooked providers=${result.getOrNull()}")
         }
     }
 

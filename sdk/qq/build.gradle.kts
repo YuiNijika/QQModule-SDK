@@ -27,6 +27,7 @@ dependencies {
     api(project(":sdk:api"))
     api(project(":sdk:hook"))
     api(project(":sdk:event"))
+    api(project(":sdk:core"))
     testImplementation(project(":sdk:test"))
     testImplementation(libs.junit)
 }

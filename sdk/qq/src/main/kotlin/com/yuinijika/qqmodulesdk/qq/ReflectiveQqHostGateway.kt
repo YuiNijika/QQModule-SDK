@@ -1,5 +1,7 @@
 package com.yuinijika.qqmodulesdk.qq
 
+import com.yuinijika.qqmodulesdk.core.HostReflection
+
 import com.yuinijika.qqmodulesdk.api.ErrorCode
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
@@ -10,7 +12,7 @@ import java.lang.reflect.InvocationTargetException
 
 /**
  * Best-effort reflective gateway over QQ internals. No host classes are referenced
- * at compile time; every lookup goes through [QqReflection] and failures are turned
+ * at compile time; every lookup goes through [HostReflection] and failures are turned
  * into structured [SdkResult.Failure] values.
  *
  * Supported in v1: current account, uin/uid conversion (QRoute relation API),
@@ -24,9 +26,9 @@ public class ReflectiveQqHostGateway(
 ) : QqHostGateway {
     override fun currentAccount(): SdkResult<AccountInfo> = guarded("currentAccount") {
         val runtime = runtimeOrNull() ?: return@guarded fail(ErrorCode.NOT_READY, "Host runtime is not available")
-        val uin = (QqReflection.readPropertyOrNull(runtime, "currentUin") as? String).orEmpty()
+        val uin = (HostReflection.readPropertyOrNull(runtime, "currentUin") as? String).orEmpty()
         if (uin.isBlank()) return@guarded fail(ErrorCode.NOT_READY, "No account is signed in")
-        val nickname = (QqReflection.readPropertyOrNull(runtime, "currentNickname") as? String)
+        val nickname = (HostReflection.readPropertyOrNull(runtime, "currentNickname") as? String)
             ?.takeIf { it.isNotBlank() }
         SdkResult.ok(AccountInfo(uin = uin, nickname = nickname))
     }
@@ -36,8 +38,8 @@ public class ReflectiveQqHostGateway(
             ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Cannot resolve uid for uin '$uin'")
         val service = qrouteApi("com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService")
             ?: return@guarded fail(ErrorCode.UNSUPPORTED, "IFriendsInfoService is not available")
-        val result = runCatching { QqReflection.invokeMethod(service, "isFriend", uid, "") }.getOrNull()
-            ?: runCatching { QqReflection.invokeMethod(service, "isFriend", uid) }.getOrNull()
+        val result = runCatching { HostReflection.invokeMethod(service, "isFriend", uid, "") }.getOrNull()
+            ?: runCatching { HostReflection.invokeMethod(service, "isFriend", uid) }.getOrNull()
         val friend = result as? Boolean
             ?: return@guarded fail(ErrorCode.UNSUPPORTED, "IFriendsInfoService.isFriend signature not matched")
         SdkResult.ok(friend)
@@ -49,7 +51,7 @@ public class ReflectiveQqHostGateway(
 
     private fun relationCall(method: String, value: String): SdkResult<String> = guarded("relation.$method") {
         val service = qrouteApi(RELATION_API) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "$RELATION_API is not available")
-        val result = QqReflection.invokeMethod(service, method, value) as? String
+        val result = HostReflection.invokeMethod(service, method, value) as? String
         if (result.isNullOrBlank()) {
             SdkResult.Failure(ErrorCode.NOT_READY, "Relation API returned an empty result for '$value'")
         } else {
@@ -59,15 +61,15 @@ public class ReflectiveQqHostGateway(
 
     override fun groups(): SdkResult<List<GroupInfo>> = guarded("groups") {
         val service = qrouteApi(TROOP_REPO_API) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "$TROOP_REPO_API is not available")
-        val raw = QqReflection.invokeMethod(service, "getTroopListFromCache") as? List<*>
+        val raw = HostReflection.invokeMethod(service, "getTroopListFromCache") as? List<*>
             ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "getTroopListFromCache returned no list")
         val groups = raw.mapNotNull { item ->
             item ?: return@mapNotNull null
-            val groupUin = QqReflection.readPropertyOrNull(item, "troopuin")?.toString().orEmpty()
+            val groupUin = HostReflection.readPropertyOrNull(item, "troopuin")?.toString().orEmpty()
             if (groupUin.isBlank()) return@mapNotNull null
-            val name = (QqReflection.readPropertyOrNull(item, "troopname")
-                ?: QqReflection.readPropertyOrNull(item, "troopNameFromNT"))?.toString().orEmpty().ifBlank { groupUin }
-            val owner = QqReflection.readPropertyOrNull(item, "troopowneruin")?.toString()?.takeIf { it.isNotBlank() }
+            val name = (HostReflection.readPropertyOrNull(item, "troopname")
+                ?: HostReflection.readPropertyOrNull(item, "troopNameFromNT"))?.toString().orEmpty().ifBlank { groupUin }
+            val owner = HostReflection.readPropertyOrNull(item, "troopowneruin")?.toString()?.takeIf { it.isNotBlank() }
             GroupInfo(groupUin = groupUin, name = name, ownerUin = owner)
         }
         SdkResult.ok(groups)
@@ -81,14 +83,14 @@ public class ReflectiveQqHostGateway(
             ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel message service is not available")
         val contactObject = createContact(contact)
             ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Host Contact class not found")
-        QqReflection.invokeMethodAllowingCallback(service, "recallMsg", contactObject, arrayListOf(messageId))
+        HostReflection.invokeMethodAllowingCallback(service, "recallMsg", contactObject, arrayListOf(messageId))
         SdkResult.ok(Unit)
     }
 
     override fun setGroupShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit> = guarded("setGroupShutUpAll") {
         val service = kernelService("groupService")
             ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available")
-        QqReflection.invokeMethodAllowingCallback(service, "setGroupShutUp", groupUin.toLong(), enable)
+        HostReflection.invokeMethodAllowingCallback(service, "setGroupShutUp", groupUin.toLong(), enable)
         SdkResult.ok(Unit)
     }
 
@@ -105,30 +107,30 @@ public class ReflectiveQqHostGateway(
         SdkResult.Failure(code, message)
 
     private fun runtimeOrNull(): Any? = runCatching {
-        val mobileQQ = QqReflection.invokeStatic(classLoader, "mqq.app.MobileQQ", "getMobileQQ")
+        val mobileQQ = HostReflection.invokeStatic(classLoader, "mqq.app.MobileQQ", "getMobileQQ")
             ?: return@runCatching null
-        QqReflection.invokeMethod(mobileQQ, "peekAppRuntime")
+        HostReflection.invokeMethod(mobileQQ, "peekAppRuntime")
     }.getOrNull()
 
     private fun qrouteApi(apiClassName: String): Any? = runCatching {
-        val apiClass = QqReflection.loadClass(classLoader, apiClassName) ?: return@runCatching null
-        QqReflection.invokeStatic(classLoader, "com.tencent.mobileqq.qroute.QRoute", "api", apiClass)
+        val apiClass = HostReflection.loadClass(classLoader, apiClassName) ?: return@runCatching null
+        HostReflection.invokeStatic(classLoader, "com.tencent.mobileqq.qroute.QRoute", "api", apiClass)
     }.getOrNull()
 
     private fun kernelService(holderProperty: String): Any? = runCatching {
         val runtime = runtimeOrNull() ?: return@runCatching null
-        val kernelInterface = QqReflection.loadClass(classLoader, KERNEL_SERVICE_INTERFACE)
+        val kernelInterface = HostReflection.loadClass(classLoader, KERNEL_SERVICE_INTERFACE)
             ?: return@runCatching null
-        val kernelImpl = QqReflection.invokeMethod(runtime, "getRuntimeService", kernelInterface, "")
+        val kernelImpl = HostReflection.invokeMethod(runtime, "getRuntimeService", kernelInterface, "")
             ?: return@runCatching null
-        val holder = QqReflection.readPropertyOrNull(kernelImpl, holderProperty)
+        val holder = HostReflection.readPropertyOrNull(kernelImpl, holderProperty)
             ?: return@runCatching null
-        QqReflection.readPropertyOrNull(holder, "service")
+        HostReflection.readPropertyOrNull(holder, "service")
     }.getOrNull()
 
     private fun createContact(contact: ContactRef): Any? {
         val uid = contact.peerUid.ifBlank { contact.peerUin }
-        return QqReflection.newInstance(
+        return HostReflection.newInstance(
             classLoader,
             CONTACT_CLASSES,
             contact.chatType.value,

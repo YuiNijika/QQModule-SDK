@@ -6,7 +6,7 @@
 模块 → 调用 SDK → QQ 最终实现
 ```
 
-当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime`、`sdk/store-android`、`sdk/qq` 已落地；`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」，并接入 `ScopedConfigStores` 与 `QqServiceLocator`。77 个单测通过、示例 APK 可构建。QQ 宿主适配 v1 的反射网关仅覆盖账号、uin/uid、群列表、撤回、全员禁言（发送与好友判断返回 `UNSUPPORTED`）；引擎、Bootstrap 与反射网关均待 QQ/TIM 真机验证。
+当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime`、`sdk/store-android`、`sdk/qq`、`sdk/qq-ui` 已落地。`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」；`sdk/qq-ui` 的 `QqSettingsEntryInjector` 会在 QQ 设置页顶部注入「SDK 调试」入口，点击打开进程内调试面板（运行状态、功能开关、选项编辑、只读账号/群列表调试）。78 个单测通过、示例 APK 可构建。QQ 宿主适配 v1 的反射网关仅覆盖账号、uin/uid、群列表、撤回、全员禁言（发送与好友判断返回 `UNSUPPORTED`）；引擎、Bootstrap、设置入口与反射网关均待 QQ/TIM 真机验证。
 
 ## 身份
 

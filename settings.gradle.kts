@@ -31,6 +31,7 @@ include(
     ":sdk:test",
     ":sdk:store-android",
     ":sdk:qq",
+    ":sdk:qq-ui",
     ":sdk:hook-legacy",
     ":sdk:hook-libxposed",
     ":sdk:runtime",

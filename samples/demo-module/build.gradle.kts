@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":sdk:store"))
     implementation(project(":sdk:store-android"))
     implementation(project(":sdk:qq"))
+    implementation(project(":sdk:qq-ui"))
     implementation(project(":sdk:feature"))
     implementation(project(":sdk:runtime"))
     implementation(project(":sdk:hook-legacy"))
