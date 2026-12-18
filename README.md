@@ -52,9 +52,9 @@
 
 本 SDK 的架构、接口形态与调用链路设计参考了以下四个开源 QQ 模块，在此致谢：
 
-[QFun](https://github.com/oneQAQone/QFun)
-[TCQT](https://github.com/callng/TCQT)
-[QAuxiliary](https://github.com/cinit/QAuxiliary)
+[QFun](https://github.com/oneQAQone/QFun) · 
+[TCQT](https://github.com/callng/TCQT) · 
+[QAuxiliary](https://github.com/cinit/QAuxiliary) · 
 [XAutoDaily](https://github.com/LuckyPray/XAutoDaily)
 
 本 SDK 采用 MIT 许可证。
