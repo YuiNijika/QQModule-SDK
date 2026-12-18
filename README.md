@@ -6,7 +6,7 @@
 模块 → 调用 SDK → QQ 最终实现
 ```
 
-当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime` 已落地，56 个单测通过；QQ 宿主适配（`sdk/qq*`）与 DexKit 尚未开始，引擎与启动链路待真机验证。
+当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime` 已落地；`sdk/annotations` + `sdk/processor`（`@Register` + KSP 生成 `GeneratedFeatureList`）与 `samples/demo-module` 已打通「入口 → Bootstrap → LegacyHookEngine → FeatureRegistry」链路，56 个单测通过、示例 APK 可构建。QQ 宿主适配（`sdk/qq*`）与 DexKit 尚未开始，引擎与启动链路待真机验证。
 
 ## 身份
 
@@ -46,7 +46,7 @@
 | `sdk/stubs`、`sdk/test` | QQ 类签名桩（`compileOnly`）、测试夹具与契约测试套件 |
 | `samples/` | 示例模块与迁移适配示例 |
 
-完整的依赖规则与模块边界见线上 [架构设计](https://blog.miomoe.cn/docs/qq-module/architecture)。本地构建与测试：`./gradlew test`。
+完整的依赖规则与模块边界见线上 [架构设计](https://blog.miomoe.cn/docs/qq-module/architecture)。本地构建与测试：`./gradlew test`；示例模块：`./gradlew :samples:demo-module:assembleDebug`。
 
 ## 参考项目与致谢
 

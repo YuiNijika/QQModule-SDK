@@ -32,4 +32,7 @@ include(
     ":sdk:hook-legacy",
     ":sdk:hook-libxposed",
     ":sdk:runtime",
+    ":sdk:annotations",
+    ":sdk:processor",
+    ":samples:demo-module",
 )

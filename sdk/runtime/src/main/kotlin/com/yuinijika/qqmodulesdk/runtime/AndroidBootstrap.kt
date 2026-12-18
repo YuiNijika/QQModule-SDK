@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** Static configuration of one SDK bootstrap inside a host process. */
 public data class BootstrapSpec(
     public val moduleId: String,
-    public val moduleDataPath: String,
+    /** Optional explicit data directory; defaults to [ModulePaths.dataDir] under host files. */
+    public val moduleDataPath: String? = null,
     public val hostType: HostType? = null,
     public val accountUin: String? = null,
 ) {
@@ -122,7 +123,8 @@ public class AndroidBootstrap(
                     application = application,
                     hostClassLoader = loader,
                     moduleId = spec.moduleId,
-                    moduleDataPath = spec.moduleDataPath,
+                    moduleDataPath = spec.moduleDataPath
+                        ?: ModulePaths.dataDir(application.filesDir, spec.moduleId).absolutePath,
                     accountUin = spec.accountUin,
                     hostTypeOverride = spec.hostType,
                 )

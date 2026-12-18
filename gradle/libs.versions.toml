@@ -1,6 +1,7 @@
 [versions]
 kotlin = "2.2.10"
 agp = "8.11.0"
+ksp = "2.2.10-2.0.2"
 junit = "4.13.2"
 xposed = "82"
 libxposed = "102.0.0"
@@ -9,8 +10,11 @@ libxposed = "102.0.0"
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 xposed-api = { group = "de.robv.android.xposed", name = "api", version.ref = "xposed" }
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }
+ksp-api = { group = "com.google.devtools.ksp", name = "symbol-processing-api", version.ref = "ksp" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
