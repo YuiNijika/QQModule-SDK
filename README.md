@@ -6,7 +6,7 @@
 模块 → 调用 SDK → QQ 最终实现
 ```
 
-当前处于框架抽象阶段：`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test` 已落地（纯 JVM，44 个单测通过）；宿主适配与 Hook 引擎实现尚未开始。
+当前处于 M2 阶段：纯 JVM 核心（`sdk/api`、`sdk/hook`、`sdk/event`、`sdk/core`、`sdk/store`、`sdk/feature`、`sdk/test`）与 Android 侧 `sdk/hook-legacy`、`sdk/hook-libxposed`、`sdk/runtime` 已落地，56 个单测通过；QQ 宿主适配（`sdk/qq*`）与 DexKit 尚未开始，引擎与启动链路待真机验证。
 
 ## 身份
 

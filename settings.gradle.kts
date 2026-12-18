@@ -13,6 +13,9 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         google()
+        maven("https://api.xposed.info/") {
+            content { includeGroup("de.robv.android.xposed") }
+        }
     }
 }
 
@@ -26,4 +29,7 @@ include(
     ":sdk:store",
     ":sdk:feature",
     ":sdk:test",
+    ":sdk:hook-legacy",
+    ":sdk:hook-libxposed",
+    ":sdk:runtime",
 )
