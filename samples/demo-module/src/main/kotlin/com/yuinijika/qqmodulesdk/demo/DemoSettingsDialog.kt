@@ -34,7 +34,11 @@ import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.Message
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import com.yuinijika.qqmodulesdk.api.qq.MemberRole
 import com.yuinijika.qqmodulesdk.api.qq.MessageReceivedEvent
+import com.yuinijika.qqmodulesdk.api.qq.ats
+import com.yuinijika.qqmodulesdk.api.qq.images
+import com.yuinijika.qqmodulesdk.api.qq.isGroup
 import com.yuinijika.qqmodulesdk.dexkit.DexCacheKey
 import com.yuinijika.qqmodulesdk.dexkit.DexKitSession
 import com.yuinijika.qqmodulesdk.event.subscribe
@@ -49,6 +53,7 @@ import com.yuinijika.qqmodulesdk.api.ProcessRole
 import com.yuinijika.qqmodulesdk.api.StartupPhase
 import com.yuinijika.qqmodulesdk.core.StartupPlan
 import com.yuinijika.qqmodulesdk.core.StartupSequencer
+import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
 import com.yuinijika.qqmodulesdk.qq.ui.QqToast
 import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.feature.Feature
@@ -278,6 +283,50 @@ internal object DemoSettingsDialog {
                 groupsView.text = "群列表：\n$text"
             }
         })
+        buttonRow.addView(pillButton(activity, "读取群成员", palette, ::dp, primary = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+            }
+            setOnClickListener {
+                val groupService = runtime.qq?.groups
+                if (groupService == null) {
+                    groupsView.text = "群成员：QqServices 尚未初始化"
+                    return@setOnClickListener
+                }
+                groupsView.text = "群成员：读取中…"
+                val groupsResult = groupService.groups()
+                val firstGroup = groupsResult.getOrNull()?.firstOrNull()
+                if (firstGroup == null) {
+                    groupsView.text = if (groupsResult.isSuccess) {
+                        "群成员：当前账号没有群"
+                    } else {
+                        "群成员：群列表读取失败 ${groupsResult.errorOrNull()?.message}"
+                    }
+                    return@setOnClickListener
+                }
+                val groupUin = firstGroup.groupUin
+                groupService.members(groupUin) { result ->
+                    Handler(Looper.getMainLooper()).post {
+                        val text = if (result.isSuccess) {
+                            val members = result.getOrNull().orEmpty()
+                            val preview = members.take(8).joinToString("\n") { member ->
+                                val role = when (member.role) {
+                                    MemberRole.OWNER -> "[群主]"
+                                    MemberRole.ADMIN -> "[管理]"
+                                    else -> ""
+                                }
+                                "$role${member.uin} ${member.card ?: member.nickname.orEmpty()}"
+                            }
+                            val more = if (members.size > 8) "\n…" else ""
+                            "群 $groupUin 成员 ${members.size} 人：\n$preview$more"
+                        } else {
+                            "群成员读取失败：${result.errorOrNull()?.code} ${result.errorOrNull()?.message}"
+                        }
+                        runCatching { groupsView.text = text }
+                    }
+                }
+            }
+        })
         serviceCard.addView(buttonRow)
         page.addView(serviceCard)
 
@@ -369,13 +418,18 @@ internal object DemoSettingsDialog {
                         val subscription = bus.subscribe<MessageReceivedEvent> { delivered++ }
                         val sample = Message(
                             id = 1L,
-                            contact = ContactRef(ChatType.FRIEND, "10001"),
+                            contact = ContactRef(ChatType.GROUP, "12345"),
                             senderUin = "10001",
-                            elements = listOf(MessageElement.Text("ping")),
+                            elements = listOf(
+                                MessageElement.Text("ping"),
+                                MessageElement.Image(path = "/tmp/a.jpg"),
+                                MessageElement.At(targetUin = "10086"),
+                            ),
                         )
                         val report = bus.dispatch(MessageReceivedEvent(sample))
                         subscription.close()
-                        eventStatus.text = "投递 $delivered 次，报告 delivered=${report.delivered} failed=${report.failed}"
+                        eventStatus.text = "投递 $delivered 次，delivered=${report.delivered} failed=${report.failed}；" +
+                            "isGroup=${sample.isGroup} images=${sample.images.size} ats=${sample.ats.size}"
                     }
                 }
             },
@@ -443,6 +497,45 @@ internal object DemoSettingsDialog {
         )
         dexCard.addView(dexStatus)
         page.addView(dexCard)
+
+        val convenienceCard = card(activity, palette, ::dp)
+        val convenienceStatus = statusView("Dry-Run 网关验证便捷消息与群管理封装")
+        actionRow(
+            convenienceCard,
+            pillButton(activity, "便捷 API 自检", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val dry = DemoDryRunGateway()
+                    val api = QqServiceLocator(dry)
+                    val group = ContactRef(ChatType.GROUP, "12345")
+                    val results = listOf(
+                        api.messages.sendText(group, "hello"),
+                        api.messages.sendImage(group, "/tmp/a.jpg", "sum"),
+                        api.messages.sendVoice(group, "/tmp/a.silk", 1500),
+                        api.messages.sendVideo(group, "/tmp/v.mp4"),
+                        api.messages.sendFile(group, "/tmp/f.txt", "f.txt"),
+                        api.messages.sendCard(group, "{\"app\":1}"),
+                        api.messages.sendReplyText(group, 7L, "reply"),
+                        api.messages.sendAt(group, "10086", "hi"),
+                        api.messages.sendAt(group, ""),
+                        api.groups.unmuteMember("12345", "10001"),
+                        api.groups.kickMember("12345", "10001", false),
+                        api.groups.setMemberAdmin("12345", "10001", true),
+                        api.groups.setMemberCard("12345", "10001", "名片"),
+                        api.groups.setShutUpAll("12345", true),
+                        api.interaction.poke(group, "10086"),
+                        api.interaction.like("10001", 2),
+                    )
+                    val failures = results.count { it.isFailure }
+                    val lines = dry.sent.take(4).joinToString("\n") { sent ->
+                        "${sent.contact.peerUin}: " + sent.elements.joinToString("+") { it::class.simpleName ?: "?" }
+                    }
+                    convenienceStatus.text = "调用 ${results.size} 项，失败 $failures；消息构造 ${dry.sent.size} 条\n$lines\n" +
+                        "其他调用：${dry.calls.joinToString()}"
+                }
+            },
+        )
+        convenienceCard.addView(convenienceStatus)
+        page.addView(convenienceCard)
 
         val systemCard = card(activity, palette, ::dp)
         val systemStatus = statusView("启动阶段 / 宿主 Toast 自检")
