@@ -1,6 +1,7 @@
 package com.yuinijika.qqmodulesdk.qq
 
 import com.yuinijika.qqmodulesdk.api.ErrorCode
+import com.yuinijika.qqmodulesdk.api.SdkCallback
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.AccountService
@@ -9,6 +10,7 @@ import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.ContactService
 import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupService
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import com.yuinijika.qqmodulesdk.api.qq.MessageService
@@ -100,6 +102,30 @@ private class GatewayGroupService(private val gateway: QqHostGateway) : GroupSer
             if (uin.isBlank()) return@guarded invalid("uin must not be blank")
             gateway.setMemberCard(groupUin.trim(), uin.trim(), card)
         }
+
+    override fun members(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>) {
+        if (groupUin.isBlank()) {
+            callback.onResult(invalid("groupUin must not be blank"))
+            return
+        }
+        try {
+            gateway.fetchGroupMembers(groupUin.trim(), callback)
+        } catch (t: Throwable) {
+            callback.onResult(SdkResult.Failure(ErrorCode.INTERNAL, "groups.members failed: ${t.message}", t))
+        }
+    }
+
+    override fun mutedMembers(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>) {
+        members(groupUin) { result ->
+            when (result) {
+                is SdkResult.Success -> {
+                    val nowSec = System.currentTimeMillis() / 1000L
+                    callback.onResult(SdkResult.ok(result.value.filter { it.shutUpEndTimeSec > nowSec }))
+                }
+                is SdkResult.Failure -> callback.onResult(result)
+            }
+        }
+    }
 }
 
 private class GatewayMessageService(private val gateway: QqHostGateway) : MessageService {

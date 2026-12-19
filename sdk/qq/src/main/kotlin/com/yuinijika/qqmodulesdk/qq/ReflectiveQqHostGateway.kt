@@ -3,13 +3,18 @@ package com.yuinijika.qqmodulesdk.qq
 import com.yuinijika.qqmodulesdk.core.HostReflection
 
 import com.yuinijika.qqmodulesdk.api.ErrorCode
+import com.yuinijika.qqmodulesdk.api.SdkCallback
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
+import com.yuinijika.qqmodulesdk.api.qq.MemberRole
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 
 /**
  * Best-effort reflective gateway over QQ internals. No host classes are referenced
@@ -199,6 +204,83 @@ public class ReflectiveQqHostGateway(
             true,
         )
         SdkResult.ok(Unit)
+    }
+
+    override fun fetchGroupMembers(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>) {
+        val service = runCatching { kernelService("groupService") }.getOrNull()
+        if (service == null) {
+            callback.onResult(SdkResult.Failure(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available"))
+            return
+        }
+        val method = HostReflection.allMethods(service.javaClass).firstOrNull { candidate ->
+            candidate.name == "getAllMemberList" &&
+                candidate.parameterCount == 3 &&
+                candidate.parameterTypes[0].let { it == Long::class.javaPrimitiveType || it == java.lang.Long::class.java } &&
+                candidate.parameterTypes[2].isInterface
+        }
+        if (method == null) {
+            callback.onResult(SdkResult.Failure(ErrorCode.UNSUPPORTED, "getAllMemberList signature not found"))
+            return
+        }
+        val callbackType = method.parameterTypes[2]
+        val proxy = Proxy.newProxyInstance(
+            callbackType.classLoader ?: classLoader,
+            arrayOf<Class<*>>(callbackType),
+            InvocationHandler { _, callbackMethod, args ->
+                try {
+                    val errCode = (args?.firstOrNull() as? Number)?.toInt() ?: -1
+                    if (errCode != 0) {
+                        callback.onResult(
+                            SdkResult.Failure(ErrorCode.HOST_UNSUPPORTED, "getAllMemberList failed with code $errCode"),
+                        )
+                    } else {
+                        val result = args?.lastOrNull()
+                        val infos = HostReflection.readPropertyOrNull(result, "infos") as? Map<*, *> ?: emptyMap<Any?, Any?>()
+                        callback.onResult(SdkResult.ok(infos.values.mapNotNull { mapMember(it) }))
+                    }
+                } catch (t: Throwable) {
+                    callback.onResult(
+                        SdkResult.Failure(ErrorCode.INTERNAL, "Failed to parse group members: ${t.message}", t),
+                    )
+                }
+                defaultReturnValue(callbackMethod.returnType)
+            },
+        )
+        try {
+            method.isAccessible = true
+            method.invoke(service, groupUin.toLong(), false, proxy)
+        } catch (t: Throwable) {
+            val cause = (t as? InvocationTargetException)?.targetException ?: t
+            callback.onResult(SdkResult.Failure(ErrorCode.INTERNAL, "getAllMemberList invocation failed: ${cause.message}", cause))
+        }
+    }
+
+    private fun mapMember(raw: Any?): GroupMemberInfo? {
+        raw ?: return null
+        val uin = HostReflection.readPropertyOrNull(raw, "uin")?.toString().orEmpty()
+        if (uin.isBlank()) return null
+        val role = when (HostReflection.readPropertyOrNull(raw, "role")?.toString()?.uppercase()) {
+            "OWNER" -> MemberRole.OWNER
+            "ADMIN" -> MemberRole.ADMIN
+            "MEMBER" -> MemberRole.MEMBER
+            else -> MemberRole.UNKNOWN
+        }
+        return GroupMemberInfo(
+            uin = uin,
+            uid = HostReflection.readPropertyOrNull(raw, "uid")?.toString()?.takeIf { it.isNotBlank() },
+            nickname = HostReflection.readPropertyOrNull(raw, "nick")?.toString()?.takeIf { it.isNotBlank() },
+            card = HostReflection.readPropertyOrNull(raw, "cardName")?.toString()?.takeIf { it.isNotBlank() },
+            role = role,
+            shutUpEndTimeSec = (HostReflection.readPropertyOrNull(raw, "shutUpTime") as? Number)?.toLong() ?: 0L,
+        )
+    }
+
+    private fun defaultReturnValue(type: Class<*>): Any? = when (type) {
+        Void.TYPE -> null
+        java.lang.Boolean.TYPE -> false
+        java.lang.Integer.TYPE -> 0
+        java.lang.Long.TYPE -> 0L
+        else -> null
     }
 
     private fun createMessageElement(msgUtil: Any, element: MessageElement): SdkResult<Any> {

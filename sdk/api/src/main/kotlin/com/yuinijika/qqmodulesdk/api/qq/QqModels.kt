@@ -55,6 +55,17 @@ public data class GroupInfo(
     public val ownerUin: String? = null,
 )
 
+/** Group member descriptor, including its mute expiry when known. */
+public data class GroupMemberInfo(
+    public val uin: String,
+    public val uid: String? = null,
+    public val nickname: String? = null,
+    public val card: String? = null,
+    public val role: MemberRole = MemberRole.UNKNOWN,
+    /** Epoch seconds when the member's mute ends; `0` when not muted. */
+    public val shutUpEndTimeSec: Long = 0L,
+)
+
 /** Normalized message element; host objects stay only in unknown-element `raw`. */
 public sealed class MessageElement {
     public data class Text(public val content: String) : MessageElement()

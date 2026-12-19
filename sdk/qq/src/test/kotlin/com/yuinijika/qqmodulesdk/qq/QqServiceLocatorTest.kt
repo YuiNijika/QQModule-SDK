@@ -7,6 +7,8 @@ import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
+import com.yuinijika.qqmodulesdk.api.qq.MemberRole
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +28,7 @@ class QqServiceLocatorTest {
         var grayTipResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var friendsResult: SdkResult<List<FriendInfo>> = SdkResult.ok(listOf(FriendInfo("10001", nickname = "小鼠")))
         var moderationResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var membersResult: List<GroupMemberInfo> = emptyList()
         var throwOnSend: Throwable? = null
         var lastGrayTip: Triple<ContactRef, String, Long>? = null
         val moderationCalls = mutableListOf<String>()
@@ -113,6 +116,11 @@ class QqServiceLocatorTest {
             moderationCalls += "card:$groupUin:$uin:$card"
             return moderationResult
         }
+
+        override fun fetchGroupMembers(groupUin: String, callback: com.yuinijika.qqmodulesdk.api.SdkCallback<List<GroupMemberInfo>>) {
+            calls += "fetchGroupMembers:$groupUin"
+            callback.onResult(SdkResult.ok(membersResult))
+        }
     }
 
     private val gateway = FakeGateway()
@@ -186,6 +194,31 @@ class QqServiceLocatorTest {
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.kickMember("123", " ", false).errorOrNull()?.code)
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberAdmin("", "1", true).errorOrNull()?.code)
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberCard("123", "", "x").errorOrNull()?.code)
+    }
+
+    @Test
+    fun groupMembersAreFetchedAndMutedFilteredByExpiry() {
+        val nowSec = System.currentTimeMillis() / 1000L
+        gateway.membersResult = listOf(
+            GroupMemberInfo("10001", role = MemberRole.OWNER),
+            GroupMemberInfo("10002", role = MemberRole.MEMBER, shutUpEndTimeSec = nowSec + 300L),
+            GroupMemberInfo("10003", role = MemberRole.MEMBER, shutUpEndTimeSec = nowSec - 5L),
+        )
+        var members: List<GroupMemberInfo>? = null
+        services.groups.members(" 123 ") { members = it.getOrNull() }
+        assertEquals(3, members?.size)
+        assertEquals("fetchGroupMembers:123", gateway.calls.last())
+
+        var muted: List<GroupMemberInfo>? = null
+        services.groups.mutedMembers("123") { muted = it.getOrNull() }
+        assertEquals(listOf("10002"), muted?.map { it.uin })
+
+        var blankCode: ErrorCode? = null
+        services.groups.members(" ") { blankCode = it.errorOrNull()?.code }
+        assertEquals(ErrorCode.INVALID_ARGUMENT, blankCode)
+        var mutedBlank: ErrorCode? = null
+        services.groups.mutedMembers("") { mutedBlank = it.errorOrNull()?.code }
+        assertEquals(ErrorCode.INVALID_ARGUMENT, mutedBlank)
     }
 
     @Test

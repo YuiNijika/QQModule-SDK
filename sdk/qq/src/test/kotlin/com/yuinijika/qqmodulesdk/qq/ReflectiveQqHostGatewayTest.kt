@@ -5,11 +5,13 @@ import com.tencent.mobileqq.data.troop.TroopInfo
 import com.tencent.mobileqq.qroute.QRoute
 import com.tencent.qqnt.kernel.api.IKernelService
 import com.tencent.qqnt.kernel.impl.KernelServiceImpl
+import com.tencent.qqnt.kernel.nativeinterface.GroupMemberFixture
+import com.tencent.qqnt.kernel.nativeinterface.GroupMemberListResult
 import com.tencent.qqnt.kernel.nativeinterface.GroupMemberShutUpInfo
 import com.tencent.qqnt.kernel.nativeinterface.IOperateCallback
 import com.tencent.qqnt.kernelpublic.nativeinterface.Contact
 import com.tencent.qqnt.kernelpublic.nativeinterface.JsonGrayElement
-import com.tencent.qqnt.kernelpublic.nativeinterface.MemberRole
+import com.tencent.qqnt.kernelpublic.nativeinterface.MemberRole as HostMemberRole
 import com.tencent.qqnt.msg.api.IMsgUtilApi
 import com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService
 import com.tencent.qqnt.troop.ITroopListRepoApi
@@ -17,6 +19,8 @@ import com.tencent.relation.common.api.IRelationNTUinAndUidApi
 import com.yuinijika.qqmodulesdk.api.ErrorCode
 import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
+import com.yuinijika.qqmodulesdk.api.qq.MemberRole
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import org.json.JSONObject
 import mqq.app.MobileQQ
@@ -116,6 +120,42 @@ class ReflectiveQqHostGatewayTest {
     }
 
     @Test
+    fun fetchesGroupMembersAndFiltersMutedMembers() {
+        val nowSec = System.currentTimeMillis() / 1000L
+        kernel.groupService.service.memberListProvider = { groupUin ->
+            assertEquals(123L, groupUin)
+            GroupMemberListResult(
+                mapOf(
+                    "uid-1" to GroupMemberFixture(10001L, "uid-1", "名片", "小鼠", "OWNER", 0L),
+                    "uid-2" to GroupMemberFixture(10002L, "uid-2", "", "成员", "ADMIN", nowSec + 600L),
+                    "uid-3" to GroupMemberFixture(10003L, "uid-3", "", "过期", "MEMBER", nowSec - 10L),
+                ),
+            )
+        }
+        var fetched: List<GroupMemberInfo>? = null
+        gateway.fetchGroupMembers("123") { result -> fetched = result.getOrNull() }
+        assertEquals(3, fetched?.size)
+        val owner = fetched!![0]
+        assertEquals("10001", owner.uin)
+        assertEquals("uid-1", owner.uid)
+        assertEquals("名片", owner.card)
+        assertEquals("小鼠", owner.nickname)
+        assertEquals(MemberRole.OWNER, owner.role)
+        assertEquals(0L, owner.shutUpEndTimeSec)
+        assertEquals(MemberRole.ADMIN, fetched!![1].role)
+        assertEquals(nowSec + 600L, fetched!![1].shutUpEndTimeSec)
+
+        val services = QqServiceLocator(gateway)
+        var muted: List<GroupMemberInfo>? = null
+        services.groups.mutedMembers("123") { result -> muted = result.getOrNull() }
+        assertEquals(listOf("10002"), muted?.map { it.uin })
+
+        var blankError: com.yuinijika.qqmodulesdk.api.ErrorCode? = null
+        services.groups.members("  ") { result -> blankError = result.errorOrNull()?.code }
+        assertEquals(com.yuinijika.qqmodulesdk.api.ErrorCode.INVALID_ARGUMENT, blankError)
+    }
+
+    @Test
     fun moderatesGroupMembersThroughKernelGroupService() {
         assertTrue(gateway.setMemberShutUp("123", "10001", 600).isSuccess)
         val shutUp = kernel.groupService.service.memberShutUpCalls.single()
@@ -128,7 +168,7 @@ class ReflectiveQqHostGatewayTest {
         assertTrue(gateway.setMemberAdmin("123", "10001", true).isSuccess)
         assertTrue(gateway.setMemberAdmin("123", "10001", false).isSuccess)
         assertEquals(
-            listOf(MemberRole.ADMIN, MemberRole.MEMBER),
+            listOf(HostMemberRole.ADMIN, HostMemberRole.MEMBER),
             kernel.groupService.service.roleCalls.map { it.role },
         )
         assertEquals("uid-10001", kernel.groupService.service.roleCalls.first().uid)

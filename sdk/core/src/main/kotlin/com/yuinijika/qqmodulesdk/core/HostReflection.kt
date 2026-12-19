@@ -137,6 +137,20 @@ public object HostReflection {
         return constants.firstOrNull { (it as? Enum<*>)?.name == name }
     }
 
+    /** Creates a dynamic proxy for a host callback interface, delegating to [handler]. */
+    public fun proxy(
+        loader: ClassLoader,
+        interfaceName: String,
+        handler: (Method, Array<out Any?>?) -> Any?,
+    ): Any? {
+        val iface = loadClass(loader, interfaceName) ?: return null
+        return Proxy.newProxyInstance(
+            iface.classLoader ?: loader,
+            arrayOf<Class<*>>(iface),
+            InvocationHandler { _, method, args -> handler(method, args) },
+        )
+    }
+
     public fun invokeStatic(loader: ClassLoader, className: String, name: String, vararg args: Any?): Any? {
         val clazz = loadClass(loader, className) ?: throw ClassNotFoundException(className)
         val method = findMethod(clazz, name, args.toList())

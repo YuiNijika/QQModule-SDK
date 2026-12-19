@@ -1,7 +1,9 @@
 package com.tencent.qqnt.kernel.impl
 
 import com.tencent.qqnt.kernel.api.IKernelService
+import com.tencent.qqnt.kernel.nativeinterface.GroupMemberListResult
 import com.tencent.qqnt.kernel.nativeinterface.IOperateCallback
+import com.tencent.qqnt.kernel.nativeinterface.IGroupMemberListCallback
 
 class MsgServiceHolder(val service: MsgService)
 
@@ -64,6 +66,11 @@ class GroupService {
     val kickCalls = mutableListOf<KickCall>()
     val roleCalls = mutableListOf<RoleCall>()
     val cardCalls = mutableListOf<Triple<Long, String, String>>()
+    var memberListProvider: (Long) -> GroupMemberListResult? = { null }
+
+    fun getAllMemberList(groupUin: Long, fromCache: Boolean, callback: IGroupMemberListCallback?) {
+        callback?.onResult(0, "", memberListProvider(groupUin))
+    }
 
     fun setGroupShutUp(groupUin: Long, enable: Boolean, callback: IOperateCallback?) {
         shutUpCalls += Triple(groupUin, enable, callback)

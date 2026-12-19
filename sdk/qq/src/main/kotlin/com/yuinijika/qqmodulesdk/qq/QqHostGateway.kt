@@ -1,11 +1,13 @@
 package com.yuinijika.qqmodulesdk.qq
 
 import com.yuinijika.qqmodulesdk.api.ErrorCode
+import com.yuinijika.qqmodulesdk.api.SdkCallback
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
+import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 
 /**
@@ -40,4 +42,9 @@ public interface QqHostGateway {
 
     public fun sendGrayTip(contact: ContactRef, json: String, businessId: Long): SdkResult<Unit> =
         SdkResult.Failure(ErrorCode.UNSUPPORTED, "sendGrayTip is not supported by this gateway")
+
+    /** Asynchronously fetches group members; the callback may be invoked on a host thread. */
+    public fun fetchGroupMembers(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>) {
+        callback.onResult(SdkResult.Failure(ErrorCode.UNSUPPORTED, "fetchGroupMembers is not supported by this gateway"))
+    }
 }

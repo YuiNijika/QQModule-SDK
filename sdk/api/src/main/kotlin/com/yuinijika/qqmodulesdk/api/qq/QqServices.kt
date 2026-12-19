@@ -1,5 +1,6 @@
 package com.yuinijika.qqmodulesdk.api.qq
 
+import com.yuinijika.qqmodulesdk.api.SdkCallback
 import com.yuinijika.qqmodulesdk.api.SdkResult
 
 /** Read-only view of the signed-in account. */
@@ -24,6 +25,12 @@ public interface GroupService {
     public fun kickMember(groupUin: String, uin: String, block: Boolean = false): SdkResult<Unit>
     public fun setMemberAdmin(groupUin: String, uin: String, admin: Boolean): SdkResult<Unit>
     public fun setMemberCard(groupUin: String, uin: String, card: String): SdkResult<Unit>
+
+    /** Fetches the member list asynchronously through the host kernel service. */
+    public fun members(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>)
+
+    /** Fetches members whose mute is still active (derived from [members]). */
+    public fun mutedMembers(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>)
 }
 
 /** Sending and recalling messages. */
