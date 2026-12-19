@@ -41,7 +41,27 @@ public object QqMessageMapper {
         return when (type) {
             TYPE_TEXT -> {
                 val text = HostReflection.readPropertyOrNull(element, "textElement")
-                MessageElement.Text(HostReflection.readPropertyOrNull(text, "content")?.toString().orEmpty())
+                val content = HostReflection.readPropertyOrNull(text, "content")?.toString().orEmpty()
+                val atType = (HostReflection.readPropertyOrNull(text, "atType") as? Number)?.toInt() ?: 0
+                if (atType == 2) {
+                    val targetUid = HostReflection.readPropertyOrNull(text, "atNtUid")?.toString().orEmpty()
+                    val targetUin = HostReflection.readPropertyOrNull(text, "atUid")?.toString().orEmpty()
+                    MessageElement.At(
+                        targetUin = if (targetUin == "0") "" else targetUin,
+                        targetUid = targetUid,
+                        display = content,
+                        isAll = targetUin == "0" || targetUid == "0",
+                    )
+                } else {
+                    MessageElement.Text(content)
+                }
+            }
+            TYPE_PTT -> {
+                val ptt = HostReflection.readPropertyOrNull(element, "pttElement")
+                MessageElement.Voice(
+                    path = HostReflection.readPropertyOrNull(ptt, "filePath")?.toString().orEmpty(),
+                    durationMs = (HostReflection.readPropertyOrNull(ptt, "duration") as? Number)?.toInt(),
+                )
             }
             TYPE_PIC -> {
                 val pic = HostReflection.readPropertyOrNull(element, "picElement")
@@ -65,13 +85,27 @@ public object QqMessageMapper {
                 val ark = HostReflection.readPropertyOrNull(element, "arkElement")
                 MessageElement.Card(HostReflection.readPropertyOrNull(ark, "bytesData")?.toString().orEmpty())
             }
-            else -> MessageElement.Other(type, element)
+            else -> {
+                val reply = HostReflection.readPropertyOrNull(element, "replyElement")
+                val referenceId = firstNumber(reply, "msgId", "replyMsgId", "srcMsgId")
+                if (referenceId != null) MessageElement.Reply(referenceId) else MessageElement.Other(type, element)
+            }
         }
+    }
+
+    private fun firstNumber(target: Any?, vararg names: String): Long? {
+        target ?: return null
+        for (name in names) {
+            val value = HostReflection.readPropertyOrNull(target, name)
+            if (value is Number) return value.toLong()
+        }
+        return null
     }
 
     private const val TYPE_TEXT = 1
     private const val TYPE_PIC = 2
     private const val TYPE_FILE = 3
+    private const val TYPE_PTT = 4
     private const val TYPE_VIDEO = 5
     private const val TYPE_ARK = 10
 }

@@ -102,7 +102,15 @@ public data class Message(
 ) {
     /** Concatenated plain text of all [MessageElement.Text] elements. */
     public val text: String
-        get() = elements.filterIsInstance<MessageElement.Text>().joinToString("") { it.content }
+        get() = buildString {
+            for (element in elements) {
+                when (element) {
+                    is MessageElement.Text -> append(element.content)
+                    is MessageElement.At -> append(element.display)
+                    else -> Unit
+                }
+            }
+        }
 }
 
 

@@ -54,6 +54,10 @@ import com.yuinijika.qqmodulesdk.api.StartupPhase
 import com.yuinijika.qqmodulesdk.core.StartupPlan
 import com.yuinijika.qqmodulesdk.core.StartupSequencer
 import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
+import com.yuinijika.qqmodulesdk.qq.QqMessageMapper
+import com.yuinijika.qqmodulesdk.store.ConfigMigration
+import com.yuinijika.qqmodulesdk.store.ConfigMigrations
+import com.yuinijika.qqmodulesdk.store.ObservableConfigStore
 import com.yuinijika.qqmodulesdk.qq.ui.QqToast
 import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.feature.Feature
@@ -212,6 +216,10 @@ internal object DemoSettingsDialog {
                 infoRow(activity, "后置任务", runtime.postFrameTasks.joinToString(), palette, ::dp),
             )
         }
+        statusCard.addView(divider(activity, palette, ::dp, inset = true))
+        statusCard.addView(
+            infoRow(activity, "菜单入口", runtime.menuStatus.ifBlank { "尚未注入" }, palette, ::dp),
+        )
         val accountView = makeText(activity, "读取中…", 14f, palette.primaryText)
         statusCard.addView(divider(activity, palette, ::dp, inset = true))
         statusCard.addView(infoRow(activity, "账号", accountView, palette, ::dp))
@@ -536,6 +544,70 @@ internal object DemoSettingsDialog {
         )
         convenienceCard.addView(convenienceStatus)
         page.addView(convenienceCard)
+
+        val extensionCard = card(activity, palette, ::dp)
+        val extensionStatus = statusView("协程 / 配置监听与迁移 / 消息元素映射自检")
+        actionRow(
+            extensionCard,
+            pillButton(activity, "协程调度", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val scope = runtime.moduleScope
+                    if (scope == null) {
+                        extensionStatus.text = "ModuleScope 未初始化"
+                    } else {
+                        extensionStatus.text = "协程运行中…"
+                        scope.launchDefault {
+                            val value = 6 * 7
+                            scope.postMain { extensionStatus.text = "Default -> Main 调度通过: $value" }
+                        }
+                    }
+                }
+            },
+            pillButton(activity, "配置监听", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val inner = InMemoryConfigStore()
+                    val observable = ObservableConfigStore(inner)
+                    val events = mutableListOf<String>()
+                    val handle = observable.addListener { key, value -> events += "$key=$value" }
+                    observable.putBoolean("flag", true)
+                    observable.remove("flag")
+                    handle.close()
+                    observable.putString("after_close", "x")
+                    val migrations = listOf(
+                        object : ConfigMigration {
+                            override val version: Int = 1
+                            override fun migrate(store: com.yuinijika.qqmodulesdk.api.ConfigStore) {
+                                store.putString("migrated", "ok")
+                            }
+                        },
+                    )
+                    val result = ConfigMigrations.run(inner, migrations)
+                    extensionStatus.text = "监听 ${events.joinToString()}；迁移 ${result.getOrNull()} 步，版本 ${ConfigMigrations.currentVersion(inner)}"
+                }
+            },
+            pillButton(activity, "消息映射", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val record = HostRecord(
+                        msgId = 7L,
+                        chatType = 2,
+                        peerUin = "12345",
+                        senderUin = "10001",
+                        elements = listOf(
+                            HostElement(1, textElement = HostAtText("@小明 ", 2, "uid-at", 10086L)),
+                            HostElement(1, textElement = HostAtText("hello ", 0, "", 0L)),
+                            HostElement(4, pttElement = HostPtt("/tmp/a.silk", 2000)),
+                        ),
+                    )
+                    val message = QqMessageMapper.fromHostRecord(record)
+                    val atCount = message?.elements?.count { it is MessageElement.At } ?: 0
+                    val voice = message?.elements?.filterIsInstance<MessageElement.Voice>()?.firstOrNull()
+                    extensionStatus.text =
+                        "元素 ${message?.elements?.size}；text=${message?.text}；at=$atCount；voice=${voice?.path}/${voice?.durationMs}ms"
+                }
+            },
+        )
+        extensionCard.addView(extensionStatus)
+        page.addView(extensionCard)
 
         val systemCard = card(activity, palette, ::dp)
         val systemStatus = statusView("启动阶段 / 宿主 Toast 自检")
@@ -868,6 +940,29 @@ internal object DemoSettingsDialog {
         override val roles: Set<ProcessRole> = setOf(ProcessRole.MAIN),
         override val condition: HostCondition = HostCondition.None,
     ) : ActionMeta
+
+    private class HostAtText(
+        val content: String,
+        val atType: Int,
+        val atNtUid: String,
+        val atUid: Long,
+    )
+
+    private class HostPtt(val filePath: String, val duration: Int)
+
+    private class HostElement(
+        val elementType: Int,
+        val textElement: HostAtText? = null,
+        val pttElement: HostPtt? = null,
+    )
+
+    private class HostRecord(
+        val msgId: Long,
+        val chatType: Int,
+        val peerUin: String,
+        val senderUin: String,
+        val elements: List<HostElement>,
+    )
 
     private fun Context.findActivity(): Activity? {
         var current: Context? = this

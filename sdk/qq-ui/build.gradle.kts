@@ -30,6 +30,8 @@ dependencies {
     api(project(":sdk:api"))
     api(project(":sdk:hook"))
     api(project(":sdk:core"))
+    implementation(project(":sdk:qq"))
+    implementation(libs.dexmaker)
     testImplementation(project(":sdk:test"))
     testImplementation(libs.junit)
 }

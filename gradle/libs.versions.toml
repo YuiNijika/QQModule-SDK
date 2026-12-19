@@ -6,12 +6,17 @@ junit = "4.13.2"
 xposed = "82"
 libxposed = "102.0.0"
 dexkit = "2.3.1"
+coroutines = "1.10.2"
+dexmaker = "2.28.6"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 xposed-api = { group = "de.robv.android.xposed", name = "api", version.ref = "xposed" }
 libxposed-api = { group = "io.github.libxposed", name = "api", version.ref = "libxposed" }
 dexkit = { group = "org.luckypray", name = "dexkit", version.ref = "dexkit" }
+dexmaker = { group = "com.linkedin.dexmaker", name = "dexmaker", version.ref = "dexmaker" }
+coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 ksp-api = { group = "com.google.devtools.ksp", name = "symbol-processing-api", version.ref = "ksp" }
 
 [plugins]

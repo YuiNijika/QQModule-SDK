@@ -17,7 +17,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QqMessageBridgeTest {
-    private class HostTextElement(val content: String)
+    private class HostTextElement(
+        val content: String,
+        val atType: Int = 0,
+        val atNtUid: String = "",
+        val atUid: Long = 0L,
+    )
+
+    private class HostPttElement(val filePath: String, val duration: Int)
+    private class HostReplyElement(val msgId: Long)
     private class HostPicElement(val originImageUrl: String?, val sourcePath: String? = null)
     private class HostFileElement(val filePath: String, val fileName: String)
     private class HostElement(
@@ -25,6 +33,8 @@ class QqMessageBridgeTest {
         val textElement: HostTextElement? = null,
         val picElement: HostPicElement? = null,
         val fileElement: HostFileElement? = null,
+        val pttElement: HostPttElement? = null,
+        val replyElement: HostReplyElement? = null,
     )
 
     private class HostMsgRecord(
@@ -68,6 +78,37 @@ class QqMessageBridgeTest {
             HostElement(99),
         ),
     )
+
+    @Test
+    fun mapsAtVoiceAndReplyElements() {
+        val raw = HostMsgRecord(
+            msgId = 5L,
+            chatType = 1,
+            peerUin = "10002",
+            peerUid = "friend-uid",
+            senderUin = "10002",
+            senderUid = "friend-uid",
+            msgTime = 1700000001L,
+            elements = listOf(
+                HostElement(1, textElement = HostTextElement("@小明 ", atType = 2, atNtUid = "uid-at", atUid = 10086L)),
+                HostElement(1, textElement = HostTextElement("看这里")),
+                HostElement(4, pttElement = HostPttElement("/tmp/voice.silk", 2500)),
+                HostElement(7, replyElement = HostReplyElement(88L)),
+            ),
+        )
+        val message = QqMessageMapper.fromHostRecord(raw)!!
+        assertEquals(4, message.elements.size)
+        val at = message.elements[0] as MessageElement.At
+        assertEquals("uid-at", at.targetUid)
+        assertEquals("10086", at.targetUin)
+        assertEquals("@小明 ", at.display)
+        assertEquals(false, at.isAll)
+        assertEquals("@小明 看这里", message.text)
+        val voice = message.elements[2] as MessageElement.Voice
+        assertEquals("/tmp/voice.silk", voice.path)
+        assertEquals(2500, voice.durationMs)
+        assertEquals(MessageElement.Reply(88L), message.elements[3])
+    }
 
     @Test
     fun mapsHostRecordAndElements() {
