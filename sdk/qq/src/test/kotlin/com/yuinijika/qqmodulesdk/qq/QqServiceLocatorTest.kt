@@ -22,7 +22,9 @@ class QqServiceLocatorTest {
         var sendResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var recallResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var shutUpResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var grayTipResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var throwOnSend: Throwable? = null
+        var lastGrayTip: Triple<ContactRef, String, Long>? = null
 
         val calls = mutableListOf<String>()
         var lastUid: String? = null
@@ -75,6 +77,12 @@ class QqServiceLocatorTest {
             calls += "setGroupShutUpAll"
             lastShutUp = groupUin to enable
             return shutUpResult
+        }
+
+        override fun sendGrayTip(contact: ContactRef, json: String, businessId: Long): SdkResult<Unit> {
+            calls += "sendGrayTip"
+            lastGrayTip = Triple(contact, json, businessId)
+            return grayTipResult
         }
     }
 
@@ -130,6 +138,15 @@ class QqServiceLocatorTest {
 
         assertTrue(services.messages.recall(groupContact, 99L).isSuccess)
         assertEquals(99L, gateway.lastRecallId)
+    }
+
+    @Test
+    fun chatUiServiceValidatesAndForwardsGrayTip() {
+        assertTrue(services.chatUi.sendGrayTip(groupContact, "{\"tips\":1}", 9L).isSuccess)
+        assertEquals(Triple(groupContact, "{\"tips\":1}", 9L), gateway.lastGrayTip)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(groupContact, " ", 9L).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(groupContact, "{}", -1L).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(ContactRef(ChatType.UNKNOWN, ""), "{}", 1L).errorOrNull()?.code)
     }
 
     @Test

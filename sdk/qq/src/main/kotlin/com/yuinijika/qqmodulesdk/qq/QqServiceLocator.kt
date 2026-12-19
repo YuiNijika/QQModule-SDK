@@ -4,6 +4,7 @@ import com.yuinijika.qqmodulesdk.api.ErrorCode
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.AccountService
+import com.yuinijika.qqmodulesdk.api.qq.ChatUiService
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.ContactService
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
@@ -24,6 +25,7 @@ public class QqServiceLocator(
     override val contacts: ContactService = GatewayContactService(gateway)
     override val groups: GroupService = GatewayGroupService(gateway)
     override val messages: MessageService = GatewayMessageService(gateway)
+    override val chatUi: ChatUiService = GatewayChatUiService(gateway)
 }
 
 private fun invalid(message: String): SdkResult.Failure =
@@ -84,5 +86,15 @@ private class GatewayMessageService(private val gateway: QqHostGateway) : Messag
             if (!contact.isValid) return@guarded invalid("contact is invalid")
             if (messageId < 0L) return@guarded invalid("messageId must not be negative")
             gateway.recall(contact, messageId)
+        }
+}
+
+private class GatewayChatUiService(private val gateway: QqHostGateway) : ChatUiService {
+    override fun sendGrayTip(contact: ContactRef, json: String, businessId: Long): SdkResult<Unit> =
+        guarded("chatUi.sendGrayTip") {
+            if (!contact.isValid) return@guarded invalid("contact is invalid")
+            if (json.isBlank()) return@guarded invalid("json must not be blank")
+            if (businessId < 0L) return@guarded invalid("businessId must not be negative")
+            gateway.sendGrayTip(contact, json, businessId)
         }
 }

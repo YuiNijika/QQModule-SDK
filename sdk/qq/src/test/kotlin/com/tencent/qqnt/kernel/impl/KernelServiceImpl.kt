@@ -16,8 +16,17 @@ class MsgService {
         val callback: Any?,
     )
 
+    data class GrayTipCall(
+        val contact: Any?,
+        val element: Any?,
+        val push: Boolean,
+        val add: Boolean,
+        val callback: Any?,
+    )
+
     val recallCalls = mutableListOf<Triple<Any?, List<Long>, Any?>>()
     val sendCalls = mutableListOf<SendCall>()
+    val grayTipCalls = mutableListOf<GrayTipCall>()
 
     fun generateMsgUniqueId(chatType: Int, time: Long): Long = 9001L
 
@@ -33,6 +42,16 @@ class MsgService {
 
     fun recallMsg(contact: Any?, msgIds: ArrayList<Long>, callback: IOperateCallback?) {
         recallCalls += Triple(contact, msgIds, callback)
+    }
+
+    fun addLocalJsonGrayTipMsg(
+        contact: Any?,
+        element: Any?,
+        push: Boolean,
+        add: Boolean,
+        callback: IOperateCallback?,
+    ) {
+        grayTipCalls += GrayTipCall(contact, element, push, add, callback)
     }
 }
 

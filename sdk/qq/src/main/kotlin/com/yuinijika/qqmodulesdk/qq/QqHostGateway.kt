@@ -20,4 +20,8 @@ public interface QqHostGateway {
     public fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit>
     public fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit>
     public fun setGroupShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit>
+
+    /** Inserts a local JSON gray tip into a conversation. */
+    public fun sendGrayTip(contact: ContactRef, json: String, businessId: Long): SdkResult<Unit> =
+        SdkResult.Failure(com.yuinijika.qqmodulesdk.api.ErrorCode.UNSUPPORTED, "sendGrayTip is not supported by this gateway")
 }

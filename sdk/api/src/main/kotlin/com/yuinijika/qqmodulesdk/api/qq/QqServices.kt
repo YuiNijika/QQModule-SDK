@@ -28,10 +28,16 @@ public interface MessageService {
     public fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit>
 }
 
+/** Chat surface helpers such as local gray tips. */
+public interface ChatUiService {
+    public fun sendGrayTip(contact: ContactRef, json: String, businessId: Long): SdkResult<Unit>
+}
+
 /** Entry point for QQ/TIM host services exposed to modules. */
 public interface QqServices {
     public val account: AccountService
     public val contacts: ContactService
     public val groups: GroupService
     public val messages: MessageService
+    public val chatUi: ChatUiService
 }
