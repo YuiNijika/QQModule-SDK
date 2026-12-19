@@ -5,6 +5,7 @@ import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import org.junit.Assert.assertEquals
@@ -23,8 +24,11 @@ class QqServiceLocatorTest {
         var recallResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var shutUpResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var grayTipResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        var friendsResult: SdkResult<List<FriendInfo>> = SdkResult.ok(listOf(FriendInfo("10001", nickname = "小鼠")))
+        var moderationResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var throwOnSend: Throwable? = null
         var lastGrayTip: Triple<ContactRef, String, Long>? = null
+        val moderationCalls = mutableListOf<String>()
 
         val calls = mutableListOf<String>()
         var lastUid: String? = null
@@ -84,6 +88,31 @@ class QqServiceLocatorTest {
             lastGrayTip = Triple(contact, json, businessId)
             return grayTipResult
         }
+
+        override fun friends(): SdkResult<List<FriendInfo>> {
+            calls += "friends"
+            return friendsResult
+        }
+
+        override fun setMemberShutUp(groupUin: String, uin: String, seconds: Int): SdkResult<Unit> {
+            moderationCalls += "shutUp:$groupUin:$uin:$seconds"
+            return moderationResult
+        }
+
+        override fun kickMember(groupUin: String, uin: String, block: Boolean): SdkResult<Unit> {
+            moderationCalls += "kick:$groupUin:$uin:$block"
+            return moderationResult
+        }
+
+        override fun setMemberAdmin(groupUin: String, uin: String, admin: Boolean): SdkResult<Unit> {
+            moderationCalls += "admin:$groupUin:$uin:$admin"
+            return moderationResult
+        }
+
+        override fun setMemberCard(groupUin: String, uin: String, card: String): SdkResult<Unit> {
+            moderationCalls += "card:$groupUin:$uin:$card"
+            return moderationResult
+        }
     }
 
     private val gateway = FakeGateway()
@@ -138,6 +167,25 @@ class QqServiceLocatorTest {
 
         assertTrue(services.messages.recall(groupContact, 99L).isSuccess)
         assertEquals(99L, gateway.lastRecallId)
+    }
+
+    @Test
+    fun contactFriendsAndGroupModerationValidateAndForward() {
+        assertEquals(listOf(FriendInfo("10001", nickname = "小鼠")), services.contacts.friends().getOrNull())
+
+        assertTrue(services.groups.setMemberShutUp(" 123 ", " 10001 ", 600).isSuccess)
+        assertTrue(services.groups.kickMember("123", "10001", true).isSuccess)
+        assertTrue(services.groups.setMemberAdmin("123", "10001", false).isSuccess)
+        assertTrue(services.groups.setMemberCard("123", "10001", "名片").isSuccess)
+        assertEquals(
+            listOf("shutUp:123:10001:600", "kick:123:10001:true", "admin:123:10001:false", "card:123:10001:名片"),
+            gateway.moderationCalls,
+        )
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberShutUp("123", "10001", -1).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberShutUp("", "10001", 1).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.kickMember("123", " ", false).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberAdmin("", "1", true).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.groups.setMemberCard("123", "", "x").errorOrNull()?.code)
     }
 
     @Test

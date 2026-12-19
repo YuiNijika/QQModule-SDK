@@ -56,10 +56,33 @@ class MsgService {
 }
 
 class GroupService {
+    data class KickCall(val groupUin: Long, val uids: List<String>, val block: Boolean, val reason: String, val callback: Any?)
+    data class RoleCall(val groupUin: Long, val uid: String, val role: Any, val callback: Any?)
+
     val shutUpCalls = mutableListOf<Triple<Long, Boolean, Any?>>()
+    val memberShutUpCalls = mutableListOf<Triple<Long, List<Any>, Any?>>()
+    val kickCalls = mutableListOf<KickCall>()
+    val roleCalls = mutableListOf<RoleCall>()
+    val cardCalls = mutableListOf<Triple<Long, String, String>>()
 
     fun setGroupShutUp(groupUin: Long, enable: Boolean, callback: IOperateCallback?) {
         shutUpCalls += Triple(groupUin, enable, callback)
+    }
+
+    fun setMemberShutUp(groupUin: Long, infos: ArrayList<Any>, callback: IOperateCallback?) {
+        memberShutUpCalls += Triple(groupUin, infos, callback)
+    }
+
+    fun kickMember(groupUin: Long, uids: ArrayList<String>, block: Boolean, reason: String, callback: IOperateCallback?) {
+        kickCalls += KickCall(groupUin, uids, block, reason, callback)
+    }
+
+    fun modifyMemberRole(groupUin: Long, uid: String, role: Any, callback: IOperateCallback?) {
+        roleCalls += RoleCall(groupUin, uid, role, callback)
+    }
+
+    fun modifyMemberCardName(groupUin: Long, uid: String, name: String, callback: IOperateCallback?) {
+        cardCalls += Triple(groupUin, uid, name)
     }
 }
 

@@ -190,6 +190,23 @@ internal object DemoSettingsDialog {
                 ),
             )
         }
+        val lifecycle = runtime.featureLifecycle
+        statusCard.addView(divider(activity, palette, ::dp, inset = true))
+        statusCard.addView(
+            infoRow(
+                activity,
+                "阶段",
+                lifecycle?.completedPhases()?.joinToString { it.name }?.ifEmpty { "无" } ?: "未初始化",
+                palette,
+                ::dp,
+            ),
+        )
+        if (runtime.postFrameTasks.isNotEmpty()) {
+            statusCard.addView(divider(activity, palette, ::dp, inset = true))
+            statusCard.addView(
+                infoRow(activity, "后置任务", runtime.postFrameTasks.joinToString(), palette, ::dp),
+            )
+        }
         val accountView = makeText(activity, "读取中…", 14f, palette.primaryText)
         statusCard.addView(divider(activity, palette, ::dp, inset = true))
         statusCard.addView(infoRow(activity, "账号", accountView, palette, ::dp))

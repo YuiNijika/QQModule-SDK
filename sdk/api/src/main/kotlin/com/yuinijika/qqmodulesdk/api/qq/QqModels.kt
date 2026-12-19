@@ -32,6 +32,22 @@ public data class AccountInfo(
     public val isLoggedIn: Boolean get() = uin.isNotBlank()
 }
 
+/** Group member role as reported by the host. */
+public enum class MemberRole {
+    OWNER,
+    ADMIN,
+    MEMBER,
+    UNKNOWN,
+}
+
+/** Basic friend descriptor. */
+public data class FriendInfo(
+    public val uin: String,
+    public val uid: String? = null,
+    public val nickname: String? = null,
+    public val remark: String? = null,
+)
+
 /** Basic group descriptor. */
 public data class GroupInfo(
     public val groupUin: String,

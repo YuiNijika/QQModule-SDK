@@ -11,6 +11,7 @@ public interface AccountService {
 /** Contact related queries. Host-specific lookups stay behind the adapter. */
 public interface ContactService {
     public fun isFriend(uin: String): SdkResult<Boolean>
+    public fun friends(): SdkResult<List<FriendInfo>>
     public fun uidFromUin(uin: String): SdkResult<String>
     public fun uinFromUid(uid: String): SdkResult<String>
 }
@@ -19,6 +20,10 @@ public interface ContactService {
 public interface GroupService {
     public fun groups(): SdkResult<List<GroupInfo>>
     public fun setShutUpAll(groupUin: String, enable: Boolean): SdkResult<Unit>
+    public fun setMemberShutUp(groupUin: String, uin: String, seconds: Int): SdkResult<Unit>
+    public fun kickMember(groupUin: String, uin: String, block: Boolean = false): SdkResult<Unit>
+    public fun setMemberAdmin(groupUin: String, uin: String, admin: Boolean): SdkResult<Unit>
+    public fun setMemberCard(groupUin: String, uin: String, card: String): SdkResult<Unit>
 }
 
 /** Sending and recalling messages. */

@@ -4,9 +4,11 @@ import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.api.HostEnv
 import com.yuinijika.qqmodulesdk.api.qq.QqServices
 import com.yuinijika.qqmodulesdk.event.EventBus
+import com.yuinijika.qqmodulesdk.feature.FeatureLifecycle
 import com.yuinijika.qqmodulesdk.feature.FeatureRegistry
 import com.yuinijika.qqmodulesdk.hook.HookEngine
 import com.yuinijika.qqmodulesdk.hook.HookScope
+import com.yuinijika.qqmodulesdk.runtime.AndroidActivityTracker
 import com.yuinijika.qqmodulesdk.task.TaskScheduler
 import java.util.concurrent.ConcurrentHashMap
 
@@ -36,7 +38,15 @@ internal object DemoModuleRuntime {
     @Volatile
     var scheduler: TaskScheduler? = null
 
+    @Volatile
+    var featureLifecycle: FeatureLifecycle? = null
+
+    @Volatile
+    var activityTracker: AndroidActivityTracker? = null
+
     val installedInfraTasks: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    val postFrameTasks: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun requireHookScope(): HookScope =
         hookScope ?: error("Demo hook scope is not ready; features must be installed after bootstrap")

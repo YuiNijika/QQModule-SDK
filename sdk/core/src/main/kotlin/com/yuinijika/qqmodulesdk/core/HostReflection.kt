@@ -102,6 +102,41 @@ public object HostReflection {
         return method.invoke(target, *fixedArgs, callback)
     }
 
+    /** Writes a property through its setter (`setX`) or falls back to walking fields. */
+    public fun writePropertyOrNull(target: Any?, name: String, value: Any?): Boolean {
+        target ?: return false
+        val clazz = target.javaClass
+        val capitalized = name.replaceFirstChar { it.uppercaseChar() }
+        val setter = findMethod(clazz, "set$capitalized", listOf(value))
+        if (setter != null) {
+            setter.isAccessible = true
+            return runCatching {
+                setter.invoke(target, value)
+                true
+            }.getOrDefault(false)
+        }
+        var current: Class<*>? = clazz
+        while (current != null) {
+            val field = current.declaredFields.firstOrNull { it.name == name }
+            if (field != null) {
+                return runCatching {
+                    field.isAccessible = true
+                    field.set(target, value)
+                    true
+                }.getOrDefault(false)
+            }
+            current = current.superclass
+        }
+        return false
+    }
+
+    /** Resolves an enum constant by name from a host class loader. */
+    public fun enumConstant(loader: ClassLoader, className: String, name: String): Any? {
+        val clazz = loadClass(loader, className) ?: return null
+        val constants = runCatching { clazz.enumConstants }.getOrNull() ?: return null
+        return constants.firstOrNull { (it as? Enum<*>)?.name == name }
+    }
+
     public fun invokeStatic(loader: ClassLoader, className: String, name: String, vararg args: Any?): Any? {
         val clazz = loadClass(loader, className) ?: throw ClassNotFoundException(className)
         val method = findMethod(clazz, name, args.toList())

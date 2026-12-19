@@ -7,6 +7,7 @@ import com.yuinijika.qqmodulesdk.api.qq.AccountService
 import com.yuinijika.qqmodulesdk.api.qq.ChatUiService
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
 import com.yuinijika.qqmodulesdk.api.qq.ContactService
+import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupService
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
@@ -49,6 +50,8 @@ private class GatewayContactService(private val gateway: QqHostGateway) : Contac
         gateway.isFriend(uin.trim())
     }
 
+    override fun friends(): SdkResult<List<FriendInfo>> = guarded("contacts.friends") { gateway.friends() }
+
     override fun uidFromUin(uin: String): SdkResult<String> = guarded("contacts.uidFromUin") {
         if (uin.isBlank()) return@guarded invalid("uin must not be blank")
         gateway.uidFromUin(uin.trim())
@@ -67,6 +70,35 @@ private class GatewayGroupService(private val gateway: QqHostGateway) : GroupSer
         guarded("groups.setShutUpAll") {
             if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
             gateway.setGroupShutUpAll(groupUin.trim(), enable)
+        }
+
+    override fun setMemberShutUp(groupUin: String, uin: String, seconds: Int): SdkResult<Unit> =
+        guarded("groups.setMemberShutUp") {
+            if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
+            if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+            if (seconds < 0) return@guarded invalid("seconds must not be negative")
+            gateway.setMemberShutUp(groupUin.trim(), uin.trim(), seconds)
+        }
+
+    override fun kickMember(groupUin: String, uin: String, block: Boolean): SdkResult<Unit> =
+        guarded("groups.kickMember") {
+            if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
+            if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+            gateway.kickMember(groupUin.trim(), uin.trim(), block)
+        }
+
+    override fun setMemberAdmin(groupUin: String, uin: String, admin: Boolean): SdkResult<Unit> =
+        guarded("groups.setMemberAdmin") {
+            if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
+            if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+            gateway.setMemberAdmin(groupUin.trim(), uin.trim(), admin)
+        }
+
+    override fun setMemberCard(groupUin: String, uin: String, card: String): SdkResult<Unit> =
+        guarded("groups.setMemberCard") {
+            if (groupUin.isBlank()) return@guarded invalid("groupUin must not be blank")
+            if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+            gateway.setMemberCard(groupUin.trim(), uin.trim(), card)
         }
 }
 

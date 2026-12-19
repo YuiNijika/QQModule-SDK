@@ -5,9 +5,11 @@ import com.tencent.mobileqq.data.troop.TroopInfo
 import com.tencent.mobileqq.qroute.QRoute
 import com.tencent.qqnt.kernel.api.IKernelService
 import com.tencent.qqnt.kernel.impl.KernelServiceImpl
+import com.tencent.qqnt.kernel.nativeinterface.GroupMemberShutUpInfo
 import com.tencent.qqnt.kernel.nativeinterface.IOperateCallback
 import com.tencent.qqnt.kernelpublic.nativeinterface.Contact
 import com.tencent.qqnt.kernelpublic.nativeinterface.JsonGrayElement
+import com.tencent.qqnt.kernelpublic.nativeinterface.MemberRole
 import com.tencent.qqnt.msg.api.IMsgUtilApi
 import com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService
 import com.tencent.qqnt.troop.ITroopListRepoApi
@@ -87,6 +89,59 @@ class ReflectiveQqHostGatewayTest {
         assertEquals("10001", groups?.get(0)?.ownerUin)
         assertEquals("456", groups?.get(1)?.groupUin)
         assertEquals("另一个群", groups?.get(1)?.name)
+    }
+
+    private class FriendEntry(val uin: String, val uid: String?, val nick: String?, val remark: String?)
+
+    @Test
+    fun listsFriendsFromFriendsService() {
+        QRoute.register(
+            IFriendsInfoService::class.java,
+            object : IFriendsInfoService {
+                override fun isFriend(uid: String, caller: String): Boolean = false
+                override fun getAllFriend(caller: String): List<Any> = listOf(
+                    FriendEntry("10001", "uid-1", "小鼠", "备注"),
+                    FriendEntry("", "uid-2", "无uin", null),
+                )
+            },
+        )
+        val friends = gateway.friends().getOrNull()
+        assertEquals(2, friends?.size)
+        assertEquals("10001", friends?.get(0)?.uin)
+        assertEquals("uid-1", friends?.get(0)?.uid)
+        assertEquals("小鼠", friends?.get(0)?.nickname)
+        assertEquals("备注", friends?.get(0)?.remark)
+        assertEquals("uin-uid-2", friends?.get(1)?.uin)
+        assertEquals("无uin", friends?.get(1)?.nickname)
+    }
+
+    @Test
+    fun moderatesGroupMembersThroughKernelGroupService() {
+        assertTrue(gateway.setMemberShutUp("123", "10001", 600).isSuccess)
+        val shutUp = kernel.groupService.service.memberShutUpCalls.single()
+        assertEquals(123L, shutUp.first)
+        val info = shutUp.second.single() as GroupMemberShutUpInfo
+        assertEquals("uid-10001", info.uid)
+        assertEquals(600, info.timeStamp)
+        assertTrue(shutUp.third is IOperateCallback)
+
+        assertTrue(gateway.setMemberAdmin("123", "10001", true).isSuccess)
+        assertTrue(gateway.setMemberAdmin("123", "10001", false).isSuccess)
+        assertEquals(
+            listOf(MemberRole.ADMIN, MemberRole.MEMBER),
+            kernel.groupService.service.roleCalls.map { it.role },
+        )
+        assertEquals("uid-10001", kernel.groupService.service.roleCalls.first().uid)
+
+        assertTrue(gateway.kickMember("123", "10001", true).isSuccess)
+        val kick = kernel.groupService.service.kickCalls.single()
+        assertEquals(123L, kick.groupUin)
+        assertEquals(listOf("uid-10001"), kick.uids)
+        assertEquals(true, kick.block)
+        assertTrue(kick.callback is IOperateCallback)
+
+        assertTrue(gateway.setMemberCard("123", "10001", "新名片").isSuccess)
+        assertEquals(Triple(123L, "uid-10001", "新名片"), kernel.groupService.service.cardCalls.single())
     }
 
     @Test

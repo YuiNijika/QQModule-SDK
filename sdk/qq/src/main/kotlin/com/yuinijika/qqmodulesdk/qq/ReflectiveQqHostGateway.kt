@@ -6,6 +6,7 @@ import com.yuinijika.qqmodulesdk.api.ErrorCode
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import java.lang.reflect.InvocationTargetException
@@ -75,6 +76,73 @@ public class ReflectiveQqHostGateway(
         }
         SdkResult.ok(groups)
     }
+
+    override fun friends(): SdkResult<List<FriendInfo>> = guarded("friends") {
+        val service = qrouteApi(FRIENDS_INFO_API)
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "$FRIENDS_INFO_API is not available")
+        val raw = HostReflection.invokeMethod(service, "getAllFriend", "") as? List<*>
+            ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "getAllFriend returned no list")
+        val friends = raw.mapNotNull { item ->
+            item ?: return@mapNotNull null
+            val uid = HostReflection.readPropertyOrNull(item, "uid")?.toString()?.takeIf { it.isNotBlank() }
+            val uin = HostReflection.readPropertyOrNull(item, "uin")?.toString()?.takeIf { it.isNotBlank() }
+                ?: uid?.let { runCatching { uinFromUid(it).getOrNull() }.getOrNull() }
+            if (uin.isNullOrBlank()) return@mapNotNull null
+            val nickname = (HostReflection.readPropertyOrNull(item, "nick")
+                ?: HostReflection.readPropertyOrNull(item, "nickname"))?.toString()?.takeIf { it.isNotBlank() }
+            val remark = HostReflection.readPropertyOrNull(item, "remark")?.toString()?.takeIf { it.isNotBlank() }
+            FriendInfo(uin = uin, uid = uid, nickname = nickname, remark = remark)
+        }
+        SdkResult.ok(friends)
+    }
+
+    override fun setMemberShutUp(groupUin: String, uin: String, seconds: Int): SdkResult<Unit> =
+        guarded("setMemberShutUp") {
+            val service = kernelService("groupService")
+                ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available")
+            val uid = resolveUid(uin) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Cannot resolve uid for uin '$uin'")
+            val info = HostReflection.newInstance(classLoader, listOf(GROUP_MEMBER_SHUT_UP_INFO_CLASS))
+                ?: return@guarded fail(ErrorCode.UNSUPPORTED, "GroupMemberShutUpInfo class not found")
+            val uidWritten = HostReflection.writePropertyOrNull(info, "uid", uid)
+            val timeWritten = HostReflection.writePropertyOrNull(info, "timeStamp", seconds)
+            if (!uidWritten || !timeWritten) {
+                return@guarded fail(ErrorCode.UNSUPPORTED, "GroupMemberShutUpInfo fields are not writable")
+            }
+            val infos = ArrayList<Any>().apply { add(info) }
+            HostReflection.invokeMethodAllowingCallback(service, "setMemberShutUp", groupUin.toLong(), infos)
+            SdkResult.ok(Unit)
+        }
+
+    override fun kickMember(groupUin: String, uin: String, block: Boolean): SdkResult<Unit> = guarded("kickMember") {
+        val service = kernelService("groupService")
+            ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available")
+        val uid = resolveUid(uin) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Cannot resolve uid for uin '$uin'")
+        val uids = ArrayList<String>().apply { add(uid) }
+        HostReflection.invokeMethodAllowingCallback(service, "kickMember", groupUin.toLong(), uids, block, "")
+        SdkResult.ok(Unit)
+    }
+
+    override fun setMemberAdmin(groupUin: String, uin: String, admin: Boolean): SdkResult<Unit> =
+        guarded("setMemberAdmin") {
+            val service = kernelService("groupService")
+                ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available")
+            val uid = resolveUid(uin) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Cannot resolve uid for uin '$uin'")
+            val role = HostReflection.enumConstant(classLoader, MEMBER_ROLE_CLASS, if (admin) "ADMIN" else "MEMBER")
+                ?: return@guarded fail(ErrorCode.UNSUPPORTED, "MemberRole enum is not available")
+            HostReflection.invokeMethodAllowingCallback(service, "modifyMemberRole", groupUin.toLong(), uid, role)
+            SdkResult.ok(Unit)
+        }
+
+    override fun setMemberCard(groupUin: String, uin: String, card: String): SdkResult<Unit> =
+        guarded("setMemberCard") {
+            val service = kernelService("groupService")
+                ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel group service is not available")
+            val uid = resolveUid(uin) ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Cannot resolve uid for uin '$uin'")
+            HostReflection.invokeMethodAllowingCallback(service, "modifyMemberCardName", groupUin.toLong(), uid, card)
+            SdkResult.ok(Unit)
+        }
+
+    private fun resolveUid(uin: String): String? = uidFromUin(uin).getOrNull()
 
     override fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit> = guarded("send") {
         if (elements.isEmpty()) return@guarded fail(ErrorCode.INVALID_ARGUMENT, "elements must not be empty")
@@ -245,6 +313,9 @@ public class ReflectiveQqHostGateway(
         const val TROOP_REPO_API: String = "com.tencent.qqnt.troop.ITroopListRepoApi"
         const val KERNEL_SERVICE_INTERFACE: String = "com.tencent.qqnt.kernel.api.IKernelService"
         const val MSG_UTIL_API: String = "com.tencent.qqnt.msg.api.IMsgUtilApi"
+        const val FRIENDS_INFO_API: String = "com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService"
+        const val GROUP_MEMBER_SHUT_UP_INFO_CLASS: String = "com.tencent.qqnt.kernel.nativeinterface.GroupMemberShutUpInfo"
+        const val MEMBER_ROLE_CLASS: String = "com.tencent.qqnt.kernelpublic.nativeinterface.MemberRole"
         val GRAY_ELEMENT_CLASSES: List<String> = listOf(
             "com.tencent.qqnt.kernelpublic.nativeinterface.JsonGrayElement",
             "com.tencent.qqnt.kernel.nativeinterface.JsonGrayElement",

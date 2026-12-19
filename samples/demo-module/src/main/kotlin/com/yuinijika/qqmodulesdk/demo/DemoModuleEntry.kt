@@ -5,6 +5,7 @@ import com.yuinijika.qqmodulesdk.api.HookFrameworkKind
 import com.yuinijika.qqmodulesdk.api.LogLevel
 import com.yuinijika.qqmodulesdk.api.SdkResult
 import com.yuinijika.qqmodulesdk.event.EventBus
+import com.yuinijika.qqmodulesdk.feature.FeatureLifecycle
 import com.yuinijika.qqmodulesdk.feature.FeatureRegistry
 import com.yuinijika.qqmodulesdk.generated.GeneratedFeatureList
 import com.yuinijika.qqmodulesdk.hook.HookScope
@@ -13,7 +14,9 @@ import com.yuinijika.qqmodulesdk.qq.QqServiceLocator
 import com.yuinijika.qqmodulesdk.qq.ReflectiveQqHostGateway
 import com.yuinijika.qqmodulesdk.qq.ui.QqSettingsEntryInjector
 import com.yuinijika.qqmodulesdk.qq.ui.SettingsEntrySpec
+import com.yuinijika.qqmodulesdk.runtime.AndroidActivityTracker
 import com.yuinijika.qqmodulesdk.runtime.AndroidBootstrap
+import com.yuinijika.qqmodulesdk.runtime.AndroidFirstFrameAwaiter
 import com.yuinijika.qqmodulesdk.runtime.AndroidSdkLog
 import com.yuinijika.qqmodulesdk.runtime.BootstrapSpec
 import com.yuinijika.qqmodulesdk.runtime.HostDetector
@@ -58,19 +61,35 @@ public class DemoModuleEntry : IXposedHookLoadPackage {
             )
             DemoModuleRuntime.featureRegistry = registry
             registry.register(GeneratedFeatureList.FEATURES)
-            val plan = registry.plan()
-            for (report in registry.installAll(plan)) {
+            val lifecycle = FeatureLifecycle(registry, log)
+            DemoModuleRuntime.featureLifecycle = lifecycle
+            for (report in lifecycle.runSyncPhases()) {
                 if (report.hasFailures) {
                     val message = "Phase ${report.phase} failures: ${report.failures.joinToString { it.featureKey }}"
                     log.log(LogLevel.ERROR, TAG, message)
                     engine.log(LogLevel.ERROR, TAG, message)
                 }
             }
+            val tracker = AndroidActivityTracker(app)
+            tracker.install()
+            DemoModuleRuntime.activityTracker = tracker
+            tracker.awaitFirstResumed { activity ->
+                AndroidFirstFrameAwaiter(activity, onComplete = { completion ->
+                    log.log(LogLevel.INFO, TAG, "First frame: ${completion.reason}")
+                    for (report in lifecycle.runPostFramePhases()) {
+                        if (report.hasFailures) {
+                            val message = "Phase ${report.phase} failures: ${report.failures.joinToString { it.featureKey }}"
+                            log.log(LogLevel.ERROR, TAG, message)
+                            engine.log(LogLevel.ERROR, TAG, message)
+                        }
+                    }
+                }).start()
+            }
             log.log(
                 LogLevel.INFO,
                 TAG,
                 "SDK demo ready: host=${env.hostProfile.hostType} ${env.hostProfile.version.versionName}, " +
-                    "process=${env.processRole}, features=${plan.size}",
+                    "process=${env.processRole}, features=${lifecycle.plan.size}",
             )
             installSettingsEntry(engine, env, log)
         }
