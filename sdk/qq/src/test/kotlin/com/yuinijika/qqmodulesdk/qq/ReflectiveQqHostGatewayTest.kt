@@ -1,6 +1,8 @@
 package com.yuinijika.qqmodulesdk.qq
 
+import com.tencent.mobileqq.app.CardHandler
 import com.tencent.mobileqq.app.QQAppInterface
+import com.tencent.mobileqq.paiyipai.PaiYiPaiHandler
 import com.tencent.mobileqq.data.troop.TroopInfo
 import com.tencent.mobileqq.qroute.QRoute
 import com.tencent.qqnt.kernel.api.IKernelService
@@ -33,6 +35,7 @@ import org.junit.Test
 class ReflectiveQqHostGatewayTest {
     private val loader = ReflectiveQqHostGatewayTest::class.java.classLoader
     private lateinit var kernel: KernelServiceImpl
+    private lateinit var app: QQAppInterface
     private lateinit var gateway: ReflectiveQqHostGateway
 
     @Before
@@ -41,7 +44,8 @@ class ReflectiveQqHostGatewayTest {
         kernel = KernelServiceImpl()
         val services = HashMap<Class<*>, Any>()
         services[IKernelService::class.java] = kernel
-        MobileQQ.setRuntimeForTest(QQAppInterface("10001", "小鼠", services))
+        app = QQAppInterface("10001", "小鼠", services)
+        MobileQQ.setRuntimeForTest(app)
         gateway = ReflectiveQqHostGateway(loader)
         QRoute.register(
             IRelationNTUinAndUidApi::class.java,
@@ -182,6 +186,29 @@ class ReflectiveQqHostGatewayTest {
 
         assertTrue(gateway.setMemberCard("123", "10001", "新名片").isSuccess)
         assertEquals(Triple(123L, "uid-10001", "新名片"), kernel.groupService.service.cardCalls.single())
+    }
+
+    @Test
+    fun pokesAndLikesThroughBusinessHandlers() {
+        val pokeHandler = PaiYiPaiHandler()
+        val cardHandler = CardHandler()
+        app.handlers[PaiYiPaiHandler::class.java.name] = pokeHandler
+        app.handlers[CardHandler::class.java.name] = cardHandler
+
+        val groupContact = ContactRef(ChatType.GROUP, "123", "group-uid")
+        assertTrue(gateway.poke(groupContact, "10002").isSuccess)
+        assertEquals(listOf("10002", "123", 2, 1), pokeHandler.calls.single())
+
+        assertTrue(gateway.like("10002", 5).isSuccess)
+        val call = cardHandler.zanCalls.single()
+        assertEquals(10001L, call[0])
+        assertEquals(10002L, call[1])
+        assertTrue(
+            (call[2] as ByteArray).contentEquals(byteArrayOf(12, 24, 0, 1, 6, 1, 49, 22, 1, 53)),
+        )
+        assertEquals(5, call[3])
+        assertEquals(5, call[4])
+        assertEquals(0, call[5])
     }
 
     @Test

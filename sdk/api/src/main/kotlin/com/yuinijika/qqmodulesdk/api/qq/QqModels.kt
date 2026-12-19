@@ -104,3 +104,19 @@ public data class Message(
     public val text: String
         get() = elements.filterIsInstance<MessageElement.Text>().joinToString("") { it.content }
 }
+
+
+/** True when this conversation is a group chat. */
+public val ContactRef.isGroup: Boolean get() = chatType == ChatType.GROUP
+
+/** True when this conversation is a friend chat. */
+public val ContactRef.isFriend: Boolean get() = chatType == ChatType.FRIEND
+
+/** True when the message belongs to a group chat. */
+public val Message.isGroup: Boolean get() = contact.isGroup
+
+/** All image elements of this message. */
+public val Message.images: List<MessageElement.Image> get() = elements.filterIsInstance<MessageElement.Image>()
+
+/** All @-mention elements of this message. */
+public val Message.ats: List<MessageElement.At> get() = elements.filterIsInstance<MessageElement.At>()

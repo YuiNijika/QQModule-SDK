@@ -10,6 +10,7 @@ import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
 import com.yuinijika.qqmodulesdk.api.qq.MemberRole
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
+import com.yuinijika.qqmodulesdk.api.qq.isGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +30,8 @@ class QqServiceLocatorTest {
         var friendsResult: SdkResult<List<FriendInfo>> = SdkResult.ok(listOf(FriendInfo("10001", nickname = "小鼠")))
         var moderationResult: SdkResult<Unit> = SdkResult.ok(Unit)
         var membersResult: List<GroupMemberInfo> = emptyList()
+        var interactionResult: SdkResult<Unit> = SdkResult.ok(Unit)
+        val interactionCalls = mutableListOf<String>()
         var throwOnSend: Throwable? = null
         var lastGrayTip: Triple<ContactRef, String, Long>? = null
         val moderationCalls = mutableListOf<String>()
@@ -120,6 +123,16 @@ class QqServiceLocatorTest {
         override fun fetchGroupMembers(groupUin: String, callback: com.yuinijika.qqmodulesdk.api.SdkCallback<List<GroupMemberInfo>>) {
             calls += "fetchGroupMembers:$groupUin"
             callback.onResult(SdkResult.ok(membersResult))
+        }
+
+        override fun poke(contact: ContactRef, targetUin: String): SdkResult<Unit> {
+            interactionCalls += "poke:${contact.peerUin}:$targetUin"
+            return interactionResult
+        }
+
+        override fun like(uin: String, count: Int): SdkResult<Unit> {
+            interactionCalls += "like:$uin:$count"
+            return interactionResult
         }
     }
 
@@ -228,6 +241,57 @@ class QqServiceLocatorTest {
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(groupContact, " ", 9L).errorOrNull()?.code)
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(groupContact, "{}", -1L).errorOrNull()?.code)
         assertEquals(ErrorCode.INVALID_ARGUMENT, services.chatUi.sendGrayTip(ContactRef(ChatType.UNKNOWN, ""), "{}", 1L).errorOrNull()?.code)
+    }
+
+    @Test
+    fun messageServiceConvenienceBuilders() {
+        assertTrue(services.messages.sendImage(groupContact, "/tmp/a.jpg", "sum").isSuccess)
+        assertEquals(listOf(MessageElement.Image(path = "/tmp/a.jpg", summary = "sum")), gateway.lastElements)
+
+        assertTrue(services.messages.sendVoice(groupContact, "/tmp/a.silk", 2000).isSuccess)
+        assertEquals(listOf(MessageElement.Voice("/tmp/a.silk", 2000)), gateway.lastElements)
+
+        assertTrue(services.messages.sendVideo(groupContact, "/tmp/v.mp4").isSuccess)
+        assertEquals(listOf(MessageElement.Video("/tmp/v.mp4")), gateway.lastElements)
+
+        assertTrue(services.messages.sendFile(groupContact, "/tmp/f.txt", "f.txt").isSuccess)
+        assertEquals(listOf(MessageElement.File("/tmp/f.txt", "f.txt")), gateway.lastElements)
+
+        assertTrue(services.messages.sendCard(groupContact, "{\"app\":1}").isSuccess)
+        assertEquals(listOf(MessageElement.Card("{\"app\":1}")), gateway.lastElements)
+
+        assertTrue(services.messages.sendReplyText(groupContact, 77L, "hi").isSuccess)
+        assertEquals(listOf(MessageElement.Reply(77L), MessageElement.Text("hi")), gateway.lastElements)
+
+        assertTrue(services.messages.sendAt(groupContact, "10086", "hello").isSuccess)
+        assertEquals(
+            listOf(MessageElement.At(targetUin = "10086", display = "@10086"), MessageElement.Text(" hello")),
+            gateway.lastElements,
+        )
+        assertTrue(services.messages.sendAt(groupContact, "").isSuccess)
+        assertEquals(
+            listOf(MessageElement.At(display = "@全体成员", isAll = true)),
+            gateway.lastElements,
+        )
+
+        assertTrue(services.groups.unmuteMember("123", "10001").isSuccess)
+        assertEquals("shutUp:123:10001:0", gateway.moderationCalls.last())
+        assertTrue(groupContact.isGroup)
+    }
+
+    @Test
+    fun interactionServiceValidatesAndForwards() {
+        assertTrue(services.interaction.poke(groupContact, " 10086 ").isSuccess)
+        assertTrue(services.interaction.like(" 10001 ", 3).isSuccess)
+        assertEquals(listOf("poke:12345:10086", "like:10001:3"), gateway.interactionCalls)
+
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.interaction.poke(groupContact, " ").errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.interaction.poke(ContactRef(ChatType.UNKNOWN, ""), "1").errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.interaction.like("", 1).errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, services.interaction.like("10001", 0).errorOrNull()?.code)
+
+        gateway.interactionResult = SdkResult.Failure(ErrorCode.CAPABILITY_MISSING, "no handler")
+        assertEquals(ErrorCode.CAPABILITY_MISSING, services.interaction.like("10001", 1).errorOrNull()?.code)
     }
 
     @Test

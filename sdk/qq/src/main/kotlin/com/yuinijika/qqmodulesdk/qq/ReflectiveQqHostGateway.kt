@@ -283,6 +283,66 @@ public class ReflectiveQqHostGateway(
         else -> null
     }
 
+    override fun poke(contact: ContactRef, targetUin: String): SdkResult<Unit> = guarded("poke") {
+        val runtime = runtimeOrNull() ?: return@guarded fail(ErrorCode.NOT_READY, "Host runtime is not available")
+        val handler = HostReflection.invokeMethod(runtime, "getBusinessHandler", POKE_HANDLER_CLASS)
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "PaiYiPai handler is not available")
+        val peer = contact.peerUin.ifBlank { contact.peerUid }
+        val stringFirst = HostReflection.allMethods(handler.javaClass).firstOrNull { candidate ->
+            candidate.returnType == Void.TYPE &&
+                candidate.parameterTypes.toList() == listOf(
+                    String::class.java,
+                    String::class.java,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+        }
+        val intFirst = HostReflection.allMethods(handler.javaClass).firstOrNull { candidate ->
+            candidate.returnType == Void.TYPE &&
+                candidate.parameterTypes.toList() == listOf(
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    String::class.java,
+                    String::class.java,
+                )
+        }
+        val method = stringFirst ?: intFirst
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "PaiYiPai handler method signature not found")
+        method.isAccessible = true
+        if (stringFirst != null) {
+            method.invoke(handler, targetUin, peer, contact.chatType.value, 1)
+        } else {
+            method.invoke(handler, contact.chatType.value, 1, targetUin, peer)
+        }
+        SdkResult.ok(Unit)
+    }
+
+    override fun like(uin: String, count: Int): SdkResult<Unit> = guarded("like") {
+        val runtime = runtimeOrNull() ?: return@guarded fail(ErrorCode.NOT_READY, "Host runtime is not available")
+        val selfUin = (HostReflection.readPropertyOrNull(runtime, "currentUin") as? String)?.toLongOrNull()
+            ?: return@guarded fail(ErrorCode.NOT_READY, "Current account is not available")
+        val targetUin = uin.toLongOrNull()
+            ?: return@guarded fail(ErrorCode.INVALID_ARGUMENT, "uin must be numeric: '$uin'")
+        val handler = HostReflection.invokeMethod(runtime, "getBusinessHandler", CARD_HANDLER_CLASS)
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "CardHandler is not available")
+        val method = HostReflection.allMethods(handler.javaClass).firstOrNull { candidate ->
+            candidate.returnType == Void.TYPE &&
+                candidate.parameterTypes.toList() == listOf(
+                    Long::class.javaPrimitiveType,
+                    Long::class.javaPrimitiveType,
+                    ByteArray::class.java,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+        } ?: return@guarded fail(ErrorCode.UNSUPPORTED, "CardHandler like method signature not found")
+        val isFriend = isFriend(uin).getOrDefault(false)
+        val requestData = byteArrayOf(12, 24, 0, 1, 6, 1, 49, 22, 1, if (isFriend) 49 else 53)
+        method.isAccessible = true
+        method.invoke(handler, selfUin, targetUin, requestData, if (isFriend) 1 else 5, count, 0)
+        SdkResult.ok(Unit)
+    }
+
     private fun createMessageElement(msgUtil: Any, element: MessageElement): SdkResult<Any> {
         val created: Any? = when (element) {
             is MessageElement.Text -> HostReflection.invokeMethod(msgUtil, "createTextElement", element.content)
@@ -398,6 +458,8 @@ public class ReflectiveQqHostGateway(
         const val FRIENDS_INFO_API: String = "com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService"
         const val GROUP_MEMBER_SHUT_UP_INFO_CLASS: String = "com.tencent.qqnt.kernel.nativeinterface.GroupMemberShutUpInfo"
         const val MEMBER_ROLE_CLASS: String = "com.tencent.qqnt.kernelpublic.nativeinterface.MemberRole"
+        const val POKE_HANDLER_CLASS: String = "com.tencent.mobileqq.paiyipai.PaiYiPaiHandler"
+        const val CARD_HANDLER_CLASS: String = "com.tencent.mobileqq.app.CardHandler"
         val GRAY_ELEMENT_CLASSES: List<String> = listOf(
             "com.tencent.qqnt.kernelpublic.nativeinterface.JsonGrayElement",
             "com.tencent.qqnt.kernel.nativeinterface.JsonGrayElement",

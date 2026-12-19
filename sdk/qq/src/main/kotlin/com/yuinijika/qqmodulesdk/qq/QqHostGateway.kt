@@ -47,4 +47,10 @@ public interface QqHostGateway {
     public fun fetchGroupMembers(groupUin: String, callback: SdkCallback<List<GroupMemberInfo>>) {
         callback.onResult(SdkResult.Failure(ErrorCode.UNSUPPORTED, "fetchGroupMembers is not supported by this gateway"))
     }
+
+    public fun poke(contact: ContactRef, targetUin: String): SdkResult<Unit> =
+        SdkResult.Failure(ErrorCode.UNSUPPORTED, "poke is not supported by this gateway")
+
+    public fun like(uin: String, count: Int): SdkResult<Unit> =
+        SdkResult.Failure(ErrorCode.UNSUPPORTED, "like is not supported by this gateway")
 }

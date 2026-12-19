@@ -12,6 +12,7 @@ import com.yuinijika.qqmodulesdk.api.qq.FriendInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupMemberInfo
 import com.yuinijika.qqmodulesdk.api.qq.GroupService
+import com.yuinijika.qqmodulesdk.api.qq.InteractionService
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import com.yuinijika.qqmodulesdk.api.qq.MessageService
 import com.yuinijika.qqmodulesdk.api.qq.QqServices
@@ -29,6 +30,7 @@ public class QqServiceLocator(
     override val groups: GroupService = GatewayGroupService(gateway)
     override val messages: MessageService = GatewayMessageService(gateway)
     override val chatUi: ChatUiService = GatewayChatUiService(gateway)
+    override val interaction: InteractionService = GatewayInteractionService(gateway)
 }
 
 private fun invalid(message: String): SdkResult.Failure =
@@ -155,4 +157,18 @@ private class GatewayChatUiService(private val gateway: QqHostGateway) : ChatUiS
             if (businessId < 0L) return@guarded invalid("businessId must not be negative")
             gateway.sendGrayTip(contact, json, businessId)
         }
+}
+
+private class GatewayInteractionService(private val gateway: QqHostGateway) : InteractionService {
+    override fun poke(contact: ContactRef, targetUin: String): SdkResult<Unit> = guarded("interaction.poke") {
+        if (!contact.isValid) return@guarded invalid("contact is invalid")
+        if (targetUin.isBlank()) return@guarded invalid("targetUin must not be blank")
+        gateway.poke(contact, targetUin.trim())
+    }
+
+    override fun like(uin: String, count: Int): SdkResult<Unit> = guarded("interaction.like") {
+        if (uin.isBlank()) return@guarded invalid("uin must not be blank")
+        if (count <= 0) return@guarded invalid("count must be positive")
+        gateway.like(uin.trim(), count)
+    }
 }
