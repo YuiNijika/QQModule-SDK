@@ -43,6 +43,13 @@ import com.yuinijika.qqmodulesdk.protocol.OidbPacket
 import com.yuinijika.qqmodulesdk.protocol.WupCodec
 import com.yuinijika.qqmodulesdk.store.ConfigBackup
 import com.yuinijika.qqmodulesdk.store.InMemoryConfigStore
+import com.yuinijika.qqmodulesdk.api.ActionMeta
+import com.yuinijika.qqmodulesdk.api.HostCondition
+import com.yuinijika.qqmodulesdk.api.ProcessRole
+import com.yuinijika.qqmodulesdk.api.StartupPhase
+import com.yuinijika.qqmodulesdk.core.StartupPlan
+import com.yuinijika.qqmodulesdk.core.StartupSequencer
+import com.yuinijika.qqmodulesdk.qq.ui.QqToast
 import com.yuinijika.qqmodulesdk.api.ConfigStore
 import com.yuinijika.qqmodulesdk.feature.Feature
 import com.yuinijika.qqmodulesdk.feature.OptionDescriptor
@@ -420,6 +427,50 @@ internal object DemoSettingsDialog {
         dexCard.addView(dexStatus)
         page.addView(dexCard)
 
+        val systemCard = card(activity, palette, ::dp)
+        val systemStatus = statusView("启动阶段 / 宿主 Toast 自检")
+        actionRow(
+            systemCard,
+            pillButton(activity, "启动阶段自检", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val plan = StartupPlan(
+                        critical = listOf(SelfCheckAction("critical", StartupPhase.CRITICAL)),
+                        early = listOf(SelfCheckAction("early", StartupPhase.EARLY)),
+                        deferred = listOf(SelfCheckAction("deferred", StartupPhase.DEFERRED)),
+                        background = listOf(SelfCheckAction("background", StartupPhase.BACKGROUND)),
+                    )
+                    val executed = mutableListOf<String>()
+                    val sequencer = StartupSequencer(plan, runner = { executed += it.key })
+                    sequencer.runCritical()
+                    sequencer.runEarly()
+                    sequencer.runDeferred()
+                    sequencer.runDeferred()
+                    sequencer.runBackground()
+                    val firstFrame = sequencer.onFirstFrame()
+                    val secondFrame = sequencer.onFirstFrame()
+                    systemStatus.text =
+                        "执行 ${executed.joinToString(" → ")}；首帧一次=$firstFrame，重复首帧被忽略=${!secondFrame}"
+                }
+            },
+            pillButton(activity, "宿主 Toast", palette, ::dp, primary = false).apply {
+                setOnClickListener {
+                    val currentEnv = runtime.env
+                    if (currentEnv == null) {
+                        systemStatus.text = "HostEnv 未就绪"
+                    } else {
+                        val hosted = QqToast.show(currentEnv.hostClassLoader, activity, "QQ Module SDK Toast")
+                        systemStatus.text = if (hosted) {
+                            "已通过宿主 QQToastUtil 提示"
+                        } else {
+                            "宿主 API 不可用，已回退系统 Toast"
+                        }
+                    }
+                }
+            },
+        )
+        systemCard.addView(systemStatus)
+        page.addView(systemCard)
+
         dialog.setContentView(scroll)
         dialog.show()
         dialog.window?.apply {
@@ -700,6 +751,13 @@ internal object DemoSettingsDialog {
             view.setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
         }
     }
+
+    private data class SelfCheckAction(
+        override val key: String,
+        override val phase: StartupPhase,
+        override val roles: Set<ProcessRole> = setOf(ProcessRole.MAIN),
+        override val condition: HostCondition = HostCondition.None,
+    ) : ActionMeta
 
     private fun Context.findActivity(): Activity? {
         var current: Context? = this

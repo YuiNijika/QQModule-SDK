@@ -7,12 +7,14 @@ import com.tencent.qqnt.kernel.api.IKernelService
 import com.tencent.qqnt.kernel.impl.KernelServiceImpl
 import com.tencent.qqnt.kernel.nativeinterface.IOperateCallback
 import com.tencent.qqnt.kernelpublic.nativeinterface.Contact
+import com.tencent.qqnt.msg.api.IMsgUtilApi
 import com.tencent.qqnt.ntrelation.friendsinfo.api.IFriendsInfoService
 import com.tencent.qqnt.troop.ITroopListRepoApi
 import com.tencent.relation.common.api.IRelationNTUinAndUidApi
 import com.yuinijika.qqmodulesdk.api.ErrorCode
 import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.ContactRef
+import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import mqq.app.MobileQQ
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -121,8 +123,34 @@ class ReflectiveQqHostGatewayTest {
     }
 
     @Test
-    fun unsupportedOperationsFailExplicitly() {
-        val send = gateway.send(ContactRef(ChatType.FRIEND, "10002"), emptyList())
-        assertEquals(ErrorCode.UNSUPPORTED, send.errorOrNull()?.code)
+    fun sendsTextThroughMsgUtilAndKernelMessageService() {
+        QRoute.register(
+            IMsgUtilApi::class.java,
+            object : IMsgUtilApi {
+                override fun createTextElement(text: String): Any = "text:$text"
+            },
+        )
+        val contact = ContactRef(ChatType.FRIEND, "10002", "friend-uid", "guild-2")
+        assertTrue(gateway.send(contact, listOf(MessageElement.Text("hello"), MessageElement.Text(" world"))).isSuccess)
+
+        val call = kernel.msgService.service.sendCalls.single()
+        assertEquals(9001L, call.msgId)
+        val hostContact = call.contact as Contact
+        assertEquals(1, hostContact.chatType)
+        assertEquals("friend-uid", hostContact.peerUid)
+        assertEquals(listOf("text:hello", "text: world"), call.elements)
+        assertTrue(call.attributes.isEmpty())
+        assertTrue(call.callback is IOperateCallback)
+    }
+
+    @Test
+    fun nonTextOrMissingMsgUtilIsReportedExplicitly() {
+        val contact = ContactRef(ChatType.FRIEND, "10002")
+        val image = gateway.send(contact, listOf(MessageElement.Image(url = "https://example.invalid/a.jpg")))
+        assertEquals(ErrorCode.UNSUPPORTED, image.errorOrNull()?.code)
+
+        val missing = gateway.send(contact, listOf(MessageElement.Text("hi")))
+        assertEquals(ErrorCode.UNSUPPORTED, missing.errorOrNull()?.code)
+        assertEquals(ErrorCode.INVALID_ARGUMENT, gateway.send(contact, emptyList()).errorOrNull()?.code)
     }
 }

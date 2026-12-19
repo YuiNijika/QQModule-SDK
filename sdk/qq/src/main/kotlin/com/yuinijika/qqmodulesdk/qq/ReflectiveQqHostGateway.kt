@@ -15,11 +15,10 @@ import java.lang.reflect.InvocationTargetException
  * at compile time; every lookup goes through [HostReflection] and failures are turned
  * into structured [SdkResult.Failure] values.
  *
- * Supported in v1: current account, uin/uid conversion (QRoute relation API),
- * group list (QRoute `ITroopListRepoApi`), recall (kernel message service) and
- * group whole-mute (kernel group service). `send` and `isFriend` are not yet
- * implemented here and return `UNSUPPORTED`; supply a custom [QqHostGateway] or
- * wait for the host-validated adapter before relying on them.
+ * Supported: current account, uin/uid conversion (QRoute relation API), friend
+ * check, group list (QRoute `ITroopListRepoApi`), text send (QRoute `IMsgUtilApi`
+ * + kernel message service), recall and group whole-mute. Non-text message
+ * elements remain `UNSUPPORTED` in this gateway.
  */
 public class ReflectiveQqHostGateway(
     private val classLoader: ClassLoader,
@@ -75,8 +74,44 @@ public class ReflectiveQqHostGateway(
         SdkResult.ok(groups)
     }
 
-    override fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit> =
-        fail(ErrorCode.UNSUPPORTED, "send is not implemented in the v1 reflective gateway; provide a QqHostGateway")
+    override fun send(contact: ContactRef, elements: List<MessageElement>): SdkResult<Unit> = guarded("send") {
+        if (elements.isEmpty()) return@guarded fail(ErrorCode.INVALID_ARGUMENT, "elements must not be empty")
+        if (elements.any { it !is MessageElement.Text }) {
+            return@guarded fail(ErrorCode.UNSUPPORTED, "Reflective gateway only supports text elements")
+        }
+        val service = kernelService("msgService")
+            ?: return@guarded fail(ErrorCode.CAPABILITY_MISSING, "Kernel message service is not available")
+        val msgUtil = qrouteApi(MSG_UTIL_API)
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "$MSG_UTIL_API is not available")
+        val contactObject = createContact(contact)
+            ?: return@guarded fail(ErrorCode.UNSUPPORTED, "Host Contact class not found")
+        val elementObjects = ArrayList<Any>()
+        for (element in elements) {
+            when (element) {
+                is MessageElement.Text -> {
+                    val created = HostReflection.invokeMethod(msgUtil, "createTextElement", element.content)
+                        ?: return@guarded fail(ErrorCode.INTERNAL, "createTextElement returned null")
+                    elementObjects += created
+                }
+                else -> return@guarded fail(ErrorCode.UNSUPPORTED, "Unsupported element: ${element::class.simpleName}")
+            }
+        }
+        val msgId = (HostReflection.invokeMethod(
+            service,
+            "generateMsgUniqueId",
+            contact.chatType.value,
+            System.currentTimeMillis(),
+        ) as? Number)?.toLong() ?: return@guarded fail(ErrorCode.INTERNAL, "generateMsgUniqueId returned no id")
+        HostReflection.invokeMethodAllowingCallback(
+            service,
+            "sendMsg",
+            msgId,
+            contactObject,
+            elementObjects,
+            HashMap<Int, Any>(),
+        )
+        SdkResult.ok(Unit)
+    }
 
     override fun recall(contact: ContactRef, messageId: Long): SdkResult<Unit> = guarded("recall") {
         val service = kernelService("msgService")
@@ -143,6 +178,7 @@ public class ReflectiveQqHostGateway(
         const val RELATION_API: String = "com.tencent.relation.common.api.IRelationNTUinAndUidApi"
         const val TROOP_REPO_API: String = "com.tencent.qqnt.troop.ITroopListRepoApi"
         const val KERNEL_SERVICE_INTERFACE: String = "com.tencent.qqnt.kernel.api.IKernelService"
+        const val MSG_UTIL_API: String = "com.tencent.qqnt.msg.api.IMsgUtilApi"
         val CONTACT_CLASSES: List<String> = listOf(
             "com.tencent.qqnt.kernelpublic.nativeinterface.Contact",
             "com.tencent.qqnt.kernel.nativeinterface.Contact",

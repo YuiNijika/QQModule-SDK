@@ -8,7 +8,28 @@ class MsgServiceHolder(val service: MsgService)
 class GroupServiceHolder(val service: GroupService)
 
 class MsgService {
+    data class SendCall(
+        val msgId: Long,
+        val contact: Any?,
+        val elements: List<Any>,
+        val attributes: Map<*, *>,
+        val callback: Any?,
+    )
+
     val recallCalls = mutableListOf<Triple<Any?, List<Long>, Any?>>()
+    val sendCalls = mutableListOf<SendCall>()
+
+    fun generateMsgUniqueId(chatType: Int, time: Long): Long = 9001L
+
+    fun sendMsg(
+        msgId: Long,
+        contact: Any?,
+        elements: ArrayList<Any>,
+        attributes: HashMap<Int, Any>,
+        callback: IOperateCallback?,
+    ) {
+        sendCalls += SendCall(msgId, contact, elements, attributes, callback)
+    }
 
     fun recallMsg(contact: Any?, msgIds: ArrayList<Long>, callback: IOperateCallback?) {
         recallCalls += Triple(contact, msgIds, callback)

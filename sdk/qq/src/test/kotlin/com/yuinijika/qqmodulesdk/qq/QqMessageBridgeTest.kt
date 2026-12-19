@@ -1,5 +1,7 @@
 package com.yuinijika.qqmodulesdk.qq
 
+import com.yuinijika.qqmodulesdk.api.qq.AccountChangedEvent
+import com.yuinijika.qqmodulesdk.api.qq.AccountInfo
 import com.yuinijika.qqmodulesdk.api.qq.ChatType
 import com.yuinijika.qqmodulesdk.api.qq.MessageElement
 import com.yuinijika.qqmodulesdk.api.qq.MessageReceivedEvent
@@ -45,6 +47,10 @@ class QqMessageBridgeTest {
 
     private class SendService {
         fun onAddSendMsg(record: Any) = Unit
+    }
+
+    private class AccountSwitchTrigger {
+        fun onAccountChanged() = Unit
     }
 
     private fun record(id: Long = 42L) = HostMsgRecord(
@@ -108,6 +114,28 @@ class QqMessageBridgeTest {
         assertEquals(1, received.size)
         assertEquals(7L, received.single().message.id)
         assertEquals("hello ", received.single().message.text)
+    }
+
+    @Test
+    fun accountBridgeDispatchesAccountChangedEvent() {
+        val engine = FakeHookEngine()
+        val bus = EventBus()
+        val events = mutableListOf<AccountChangedEvent>()
+        bus.subscribe<AccountChangedEvent> { events += it }
+        val method = AccountSwitchTrigger::class.java.getDeclaredMethod("onAccountChanged")
+        QqAccountEventBridge(HookScope(engine, "qq-events"), bus) { AccountInfo("20001", nickname = "新账号") }
+            .install(method)
+
+        engine.dispatch(method, AccountSwitchTrigger(), emptyArray()) { null }
+        assertEquals(1, events.size)
+        assertEquals("20001", events.single().account?.uin)
+
+        val failing = FakeHookEngine()
+        QqAccountEventBridge(HookScope(failing, "qq-events"), bus) { throw IllegalStateException("not ready") }
+            .install(method)
+        failing.dispatch(method, AccountSwitchTrigger(), emptyArray()) { null }
+        assertEquals(2, events.size)
+        assertNull(events.last().account)
     }
 
     @Test
